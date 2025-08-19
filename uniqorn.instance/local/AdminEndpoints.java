@@ -3,6 +3,7 @@ package local;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 
 import aeonics.data.Data;
@@ -19,6 +20,7 @@ import aeonics.entity.security.User;
 import aeonics.http.HttpException;
 import aeonics.http.Endpoint;
 import aeonics.http.Endpoint.Rest;
+import aeonics.manager.Executor;
 import aeonics.manager.Manager;
 import aeonics.manager.Scheduler;
 import aeonics.manager.Security;
@@ -41,7 +43,7 @@ public class AdminEndpoints
 		if( provider == null ) throw new HttpException(500, "Security provider unavailable");
 		
 		User.Type u = provider.authenticate(Data.map().put("username", "admin").put("password", password));
-		if( u == null ) throw new HttpException(400, "Invalid credentials");
+		if( u == null || !u.hasRole(Role.SUPERADMIN) ) throw new HttpException(400, "Invalid credentials");
 		
 		boolean pass = false;
 		for( Multifactor.Type m : Registry.of(Multifactor.class) )

@@ -17,6 +17,8 @@ import aeonics.template.Parameter;
 import aeonics.util.Snapshotable.SnapshotMode;
 import uniqorn.Api;
 import uniqorn.Endpoint;
+import uniqorn.git.Git;
+import uniqorn.git.GitEndpoint;
 
 public class Main extends Plugin
 {
@@ -28,11 +30,13 @@ public class Main extends Plugin
 		Lifecycle.on(Phase.LOAD, this::onLoad);
 		Lifecycle.on(Phase.CONFIG, this::onConfig);
 		Lifecycle.on(Phase.RUN, this::onRun);
+		Lifecycle.after(Phase.RUN, this::recompile);
 	}
 	
 	private void onLoad()
 	{
 		Factory.add(new Router());
+		Factory.add(new GitEndpoint());
 	
 		Config config = Manager.of(Config.class);
 		
@@ -125,6 +129,18 @@ public class Main extends Plugin
 			.rule(Parameter.Rule.BOOLEAN)
 			.optional(true)
 			.defaultValue(false));
+		config.declare(Git.class, new Parameter("storage")
+			.summary("Git storage")
+			.description("ID of the storage to use as backend for GIT operations.")
+			.format(Parameter.Format.TEXT)
+			.optional(false)
+			.defaultValue(Constants.LOCAL_STORAGE));
+		config.declare(Git.class, new Parameter("root")
+			.summary("Git root")
+			.description("Root path of the git repository in the storage.")
+			.format(Parameter.Format.TEXT)
+			.optional(false)
+			.defaultValue("git"));
 	}
 	
 	private void onConfig()
@@ -148,6 +164,14 @@ public class Main extends Plugin
 		ContributorEndpoints.register();
 		ManagerEndpoints.register();
 		ModelContextProtocol.register();
+		Git.Protocol.register();
+		
+		Storage.Type git = Registry.of(Storage.class).get(Manager.of(Config.class).get(Git.class, "storage").asString());
+		if( !git.containsPath(Manager.of(Config.class).get(Git.class, "root").asString()) )
+		{
+			Git.Operations.init(git, Manager.of(Config.class).get(Git.class, "root").asString());
+			Manager.of(Logger.class).warning(Git.class, "Initialized bare Git repository");
+		}
 		
 		// every 1h
 		Manager.of(Scheduler.class).every((now) -> 
@@ -207,5 +231,24 @@ public class Main extends Plugin
 			// flag as initialized
 			c.set(Api.class, "initialized", true);
 		}
+	}
+	
+	private void recompile()
+	{
+		// in case we boot from a restore point, then recompile all endpoints
+		for( Endpoint.Type e : Registry.of(Endpoint.class) )
+		{
+			final Endpoint.Type x = e;
+			Manager.of(Executor.class).normal(() -> 
+			{
+				try { x.updateHead(); }
+				catch(Exception ex)
+				{
+					Manager.of(Logger.class).warning("Recompile {} failed with {}", x.id(), e);
+				}
+			});
+		}
+		
+		Git.Sync.resync();
 	}
 }
