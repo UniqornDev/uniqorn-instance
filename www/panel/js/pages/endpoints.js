@@ -170,8 +170,7 @@ var x = new Promise((ok, nok) =>
 				Modal.prompt(
 					Node.h2(Translator.get('endpoints.workspace.add')),
 					Node.form([
-						Node.input({type: 'text', name: 'name', placeholder: Translator.get('endpoints.workspace.name')}),
-						Node.input({type: 'text', name: 'prefix', placeholder: Translator.get('endpoints.workspace.prefix')})
+						Node.input({type: 'text', name: 'name', beforeinput: function(e) { if( /[^a-zA-Z0-9._-]/.test(e.data) ) e.preventDefault(); return false; }, placeholder: Translator.get('endpoints.workspace.name')})
 					])
 				).then((form) =>
 				{
@@ -216,8 +215,8 @@ var x = new Promise((ok, nok) =>
 				Modal.prompt(
 					Node.h2(Translator.get('endpoints.workspace.edit')),
 					Node.form([
-						Node.input({type: 'text', name: 'name', placeholder: Translator.get('endpoints.workspace.name'), value: name}),
-						Node.input({type: 'text', name: 'prefix', placeholder: Translator.get('endpoints.workspace.prefix'), value: prefix||''})
+						Node.input({type: 'text', name: 'name', beforeinput: function(e) { if( /[^a-zA-Z0-9._-]/.test(e.data) ) e.preventDefault(); return false; }, placeholder: Translator.get('endpoints.workspace.name'), value: name}),
+						Node.input({type: 'text', name: 'message', placeholder: Translator.get('commit'), max: 50})
 					])
 				).then((form) =>
 				{
@@ -225,18 +224,6 @@ var x = new Promise((ok, nok) =>
 					{
 						Notify.warning(Translator.get('endpoints.workspace.empty'));
 						return;
-					}
-					if( form.elements.prefix.value.length > 0 )
-					{
-						if( !form.elements.prefix.value.startsWith("/") )
-							form.elements.prefix.value = "/" + form.elements.prefix.value;
-						if( form.elements.prefix.value.endsWith("/") )
-							form.elements.prefix.value = form.elements.prefix.value.slice(0,-1);
-						if( !/^\/(?!\.{1,2}(\/|$))(?:[^\/?#]+(?:\/(?!\.{1,2}(\/|$))[^\/?#]+)*)?$/.test(form.elements.prefix.value) )
-						{
-							Notify.warning(Translator.get('endpoints.workspace.invalid'));
-							return;
-						}
 					}
 					
 					self.dom.classList.add('wait');
@@ -259,15 +246,15 @@ var x = new Promise((ok, nok) =>
 			removeWorkspace: function(id, name)
 			{
 				var self = this;				
-				Modal.confirm(Translator.get('endpoints.workspace.delete.confirm', name), [
-					Translator.get('remove'),
-					Translator.get('cancel'),
-				]).then(index =>
+				Modal.prompt(
+					Translator.get('endpoints.workspace.delete.confirm', name), 
+					Node.form(
+						Node.input({type: 'text', name: 'value', placeholder: Translator.get('commit'), max: 50})
+					)
+				).then(form =>
 				{
-					if( index > 0 ) return;
-					
 					self.dom.classList.add('wait');
-					Ajax.delete('/api/contributor/workspace/' + encodeURIComponent(id)).then(() =>
+					Ajax.delete('/api/contributor/workspace/' + encodeURIComponent(id), {data: {message: form.value.value}}).then(() =>
 					{
 						self.dom.classList.remove('wait');
 						Notify.success(Translator.get('endpoints.workspace.delete.success'));
@@ -308,10 +295,12 @@ var x = new Promise((ok, nok) =>
 				var self = this;
 				var ci = Node.create('code-input', {lang: "Java", 'line-numbers': true});
 				ci.setAttribute("value", code||'');
+				var msg = Node.input({type: 'text', name: 'value', placeholder: Translator.get('commit'), max: 50});
 				
 				var m = Modal.custom([
 					Node.h2(Translator.get('endpoints.endpoint.add')),
 					Node.div({className: 'codewrapper'}, ci),
+					msg,
 					Node.div({className: 'action'},
 					[
 						Node.button({click: function(e)
@@ -319,11 +308,22 @@ var x = new Promise((ok, nok) =>
 							e.preventDefault();
 							
 							m.dom.classList.add('wait');
-							Ajax.post('/api/contributor/endpoint', {data: {workspace: workspace, code: ci.value}}).then(() =>
+							Ajax.post('/api/contributor/endpoint', {data: {workspace: workspace, code: ci.value, message: msg.value}}).then((result) =>
 							{
 								m.ok();
-								Notify.success(Translator.get('endpoints.endpoint.deploy.success'));
-								self.init();
+								
+								if( result.response.error )
+								{
+									// in case of error, redirect to the endpoint page
+									if( result.response.error.line )
+										Modal.alert(ae.safeHtml(result.response.error.message));
+									location.href = "#endpoint?id=" + result.response.id;
+								}
+								else
+								{
+									Notify.success(Translator.get('endpoints.endpoint.deploy.success'));
+									self.init();
+								}
 							}, (error) =>
 							{	
 								m.dom.classList.remove('wait');

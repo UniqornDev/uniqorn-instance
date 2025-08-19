@@ -105,45 +105,29 @@ var x = new Promise((ok, nok) =>
 											Node.span({className: 'icon', click: function()
 											{
 												self.editEndpoint(this.parentNode.parentNode.parentNode.dataset.code);
-											}, dataset: {tooltip: Translator.get('edit')}}, 'edit'),
-											Node.span({className: 'icon', click: function()
-											{
-												self.tagEndpoint();
-											}, dataset: {tooltip: Translator.get('endpoint.tag')}}, 'bookmark')
+											}, dataset: {tooltip: Translator.get('edit')}}, 'edit')
 										])
-									]),
-									Node.p(Translator.get('endpoint.modified', new Date(result.response.head.date).toLocaleString([], {dateStyle: 'medium', timeStyle: 'medium'}))),
+									])
 								]),
-								result.response.versions.map(v => Node.li({dataset: {id: v.id, name: v.name}}, 
+								result.response.versions.map(v => Node.li({dataset: {id: v.id}}, 
 								[
 									Node.h3([
 										Node.span({className: 'icon'}, 'graph_1'),
-										Node.span(ae.safeHtml(v.name)),
+										Node.span(ae.safeHtml((v.message||'').split('\n')[0].substr(0, 50))),
 										Node.div({className: 'small_action'},
 										[
 											Node.span({className: 'icon', click: function()
 											{
 												let data = this.parentNode.parentNode.parentNode.dataset;
-												self.viewVersion(data.id, data.name);
-											}, dataset: {tooltip: Translator.get('endpoint.view')}}, 'description'),
-											Node.span({className: 'icon', click: function()
-											{
-												let data = this.parentNode.parentNode.parentNode.dataset;
-												self.editVersion(data.id, data.name);
-											}, dataset: {tooltip: Translator.get('edit')}}, 'edit'),
-											Node.span({className: 'icon', click: function()
-											{
-												let data = this.parentNode.parentNode.parentNode.dataset;
-												self.restoreVersion(data.id, data.name);
-											}, dataset: {tooltip: Translator.get('endpoint.restore')}}, 'publish'),
-											Node.span({className: 'icon', click: function()
-											{
-												let data = this.parentNode.parentNode.parentNode.dataset;
-												self.deleteVersion(data.id, data.name);
-											}, dataset: {tooltip: Translator.get('remove')}}, 'delete')
+												self.viewVersion(data.id);
+											}, dataset: {tooltip: Translator.get('endpoint.view')}}, 'description')
 										])
 									]),
-									Node.p(Translator.get('endpoint.version.date', new Date(v.date).toLocaleString([], {dateStyle: 'medium', timeStyle: 'medium'}))),
+									Node.p([
+										Translator.get('endpoint.version.author', ae.safeHtml(v.author)),
+										Node.br(),
+										Translator.get('endpoint.version.date', new Date(v.date).toLocaleString([], {dateStyle: 'medium', timeStyle: 'medium'}))
+									])
 								]))
 							])
 						]),
@@ -161,15 +145,15 @@ var x = new Promise((ok, nok) =>
 			{
 				var self = this;
 				
-				Modal.confirm(Translator.get('endpoint.delete.confirm'), [
-					Translator.get('remove'),
-					Translator.get('cancel'),
-				]).then(index =>
+				Modal.prompt(
+					Translator.get('endpoint.delete.confirm'), 
+					Node.form(
+						Node.input({type: 'text', name: 'value', placeholder: Translator.get('commit'), max: 50})
+					)
+				).then(form =>
 				{
-					if( index > 0 ) return;
-					
 					self.dom.classList.add('wait');
-					Ajax.delete('/api/contributor/endpoint/' + encodeURIComponent(self.eid)).then(() =>
+					Ajax.delete('/api/contributor/endpoint/' + encodeURIComponent(self.eid), {data: {message: form.value.value}}).then(() =>
 					{
 						self.dom.classList.remove('wait');
 						Notify.success(Translator.get('endpoint.delete.success'));
@@ -198,42 +182,17 @@ var x = new Promise((ok, nok) =>
 				Prism.highlightElement(m.dom.querySelector('code'));
 			},
 			
-			tagEndpoint: function()
-			{
-				var self = this;
-				Modal.prompt(
-					Translator.get('endpoint.version.tag'),
-					Node.input({type: 'text', placeholder: Translator.get('endpoint.version.name')})
-				).then(form =>
-				{
-					if( !form.value ) return;
-					
-					self.dom.classList.add('wait');
-					Ajax.post('/api/contributor/endpoint/' + encodeURIComponent(self.eid) + '/version', {data: {name: form.value}}).then(result =>
-					{
-						self.dom.classList.remove('wait');
-						Notify.success(Translator.get('endpoint.tag.success'));
-						self.init();
-					}, (error) =>
-					{
-						self.dom.classList.remove('wait');
-						if( error.response && error.response.error && error.response.error.message )
-							Notify.error(ae.safeHtml(error.response.error.message));
-						else
-							Notify.error(Translator.get('endpoint.tag.error'));
-					});
-				}, () => {});
-			},
-			
 			editEndpoint: function(code)
 			{
 				var self = this;
 				var ci = Node.create('code-input', {lang: "Java", 'line-numbers': true});
 				ci.setAttribute("value", code||'');
+				var msg = Node.input({type: 'text', name: 'value', placeholder: Translator.get('commit'), max: 50});
 				
 				var m = Modal.custom([
 					Node.h2(Translator.get('endpoint.head.update')),
 					Node.div({className: 'codewrapper'}, ci),
+					msg,
 					Node.div({className: 'action'},
 					[
 						Node.button({click: function(e)
@@ -241,7 +200,7 @@ var x = new Promise((ok, nok) =>
 							e.preventDefault();
 							
 							m.dom.classList.add('wait');
-							Ajax.put('/api/contributor/endpoint/' + encodeURIComponent(self.eid), {data: {code: ci.value}}).then(() =>
+							Ajax.put('/api/contributor/endpoint/' + encodeURIComponent(self.eid), {data: {code: ci.value, message: msg.value}}).then(() =>
 							{
 								m.ok();
 								Notify.success(Translator.get('endpoint.head.success'));
@@ -277,7 +236,7 @@ var x = new Promise((ok, nok) =>
 				});
 			},
 			
-			viewVersion: function(id, name)
+			viewVersion: function(id)
 			{
 				var self = this;
 				self.dom.classList.add('wait');
@@ -285,7 +244,9 @@ var x = new Promise((ok, nok) =>
 				{
 					self.dom.classList.remove('wait');
 					var m = Modal.alert([
-						Node.h2(ae.safeHtml(result.response.name)),
+						Node.h2(ae.safeHtml((result.response.message||'').split('\n')[0].substr(0, 50))),
+						Node.p(Translator.get('endpoint.version.author', ae.safeHtml(result.response.author))),
+						Node.p(Translator.get('endpoint.version.date', new Date(result.response.date).toLocaleString([], {dateStyle: 'medium', timeStyle: 'medium'}))),
 						Node.pre(Node.code({className: 'language-java'}, result.response.code))
 					]);
 					
@@ -295,81 +256,6 @@ var x = new Promise((ok, nok) =>
 					self.dom.classList.remove('wait');
 					Notify.error(Translator.get('endpoint.version.fetch.error'));
 				});
-			},
-			
-			editVersion: function(id, name)
-			{
-				var self = this;
-				Modal.prompt(
-					Translator.get('endpoint.version.rename'),
-					Node.input({type: 'text', value: name})
-				).then(form =>
-				{
-					if( !form.value ) return;
-					
-					self.dom.classList.add('wait');
-					Ajax.put('/api/contributor/endpoint/' + encodeURIComponent(self.eid) + '/version/' + encodeURIComponent(id), {data: {name: form.value}}).then(result =>
-					{
-						self.dom.classList.remove('wait');
-						Notify.success(Translator.get('endpoint.version.rename.success'));
-						self.init();
-					}, (error) =>
-					{
-						self.dom.classList.remove('wait');
-						Notify.error(Translator.get('endpoint.version.rename.error'));
-					});
-				}, () => {});
-			},
-			
-			restoreVersion: function(id, name)
-			{
-				var self = this;
-				Modal.confirm(Translator.get('endpoint.version.restore.confirm', name), [
-					Translator.get('endpoint.restore'),
-					Translator.get('cancel'),
-				]).then(index =>
-				{
-					if( index > 0 ) return;
-					
-					self.dom.classList.add('wait');
-					Ajax.patch('/api/contributor/endpoint/' + encodeURIComponent(self.eid) + '/version/' + encodeURIComponent(id)).then(result =>
-					{
-						self.dom.classList.remove('wait');
-						Notify.success(Translator.get('endpoint.version.restore.success'));
-						self.init();
-					}, (error) =>
-					{
-						self.dom.classList.remove('wait');
-						if( error.response && error.response.error && error.response.error.message )
-							Notify.error(ae.safeHtml(error.response.error.message));
-						else
-							Notify.error(Translator.get('endpoint.version.restore.error'));
-					});
-				}, () => {});
-			},
-			
-			deleteVersion: function(id, name)
-			{
-				var self = this;
-				Modal.confirm(Translator.get('endpoint.version.delete.confirm', name), [
-					Translator.get('remove'),
-					Translator.get('cancel'),
-				]).then(index =>
-				{
-					if( index > 0 ) return;
-					
-					self.dom.classList.add('wait');
-					Ajax.delete('/api/contributor/endpoint/' + encodeURIComponent(self.eid) + '/version/' + encodeURIComponent(id)).then(result =>
-					{
-						self.dom.classList.remove('wait');
-						Notify.success(Translator.get('endpoint.version.delete.success'));
-						self.init();
-					}, (error) =>
-					{
-						self.dom.classList.remove('wait');
-						Notify.error(Translator.get('endpoint.version.delete.error'));
-					});
-				}, () => {});
 			},
 		});
 		
