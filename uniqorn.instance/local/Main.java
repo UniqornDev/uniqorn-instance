@@ -164,7 +164,7 @@ public class Main extends Plugin
 		ContributorEndpoints.register();
 		ManagerEndpoints.register();
 		ModelContextProtocol.register();
-		Git.Protocol.register();
+		GitEndpoints.register();
 		
 		Storage.Type git = Registry.of(Storage.class).get(Manager.of(Config.class).get(Git.class, "storage").asString());
 		if( !git.containsPath(Manager.of(Config.class).get(Git.class, "root").asString()) )

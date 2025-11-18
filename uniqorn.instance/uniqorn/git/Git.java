@@ -13,6 +13,7 @@ import java.security.MessageDigest;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Base64;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Deque;
@@ -32,12 +33,14 @@ import java.util.zip.InflaterInputStream;
 import aeonics.data.Data;
 import aeonics.entity.Registry;
 import aeonics.entity.Storage;
+import aeonics.entity.security.Token;
 import aeonics.http.Endpoint;
 import aeonics.http.HttpException;
 import aeonics.http.Endpoint.Rest;
 import aeonics.manager.Config;
 import aeonics.manager.Logger;
 import aeonics.manager.Manager;
+import aeonics.manager.Security;
 import aeonics.template.Factory;
 import aeonics.template.Parameter;
 import aeonics.util.ListUtils;
@@ -46,6 +49,7 @@ import aeonics.util.Tuples.Quadruple;
 import aeonics.util.Tuples.Single;
 import aeonics.util.Tuples.Triple;
 import aeonics.util.Tuples.Tuple;
+import local.Constants;
 import uniqorn.Api;
 import uniqorn.Workspace;
 
@@ -2411,7 +2415,7 @@ public class Git
 		 * @param head the reference commit to consider changes from (included)
 		 * @return the list of affected files (path, previous content, new content). If the same file was modified multiple times, only the content closest to the head is considered. If a file was deleted, the content is null.
 		 */
-		static Set<Triple<String, byte[], byte[]>> affectedFiles(Storage.Type store, String root, String base, String head)
+		public static Set<Triple<String, byte[], byte[]>> affectedFiles(Storage.Type store, String root, String base, String head)
 		{
 			String newTree = commitTree(store, root, head);
 			String oldTree = commitTree(store, root, base);
@@ -3092,53 +3096,6 @@ public class Git
 	 */
 	public static class Protocol
 	{
-		public static void register()
-		{
-			/* nothing to do */
-		}
-		
-		public static Endpoint.Type refs = new Endpoint.Rest() { }
-			.template()
-			.summary("Returns GIT refs")
-			.description("This endpoint is part of the smart http git protocol and returns the refs requested by the client")
-			.add(new Parameter("service")
-				.summary("Service")
-				.description("The requested service: 'git-upload-pack' or 'git-receive-pack'")
-				.format(Parameter.Format.TEXT)
-				.optional(false))
-			.create()
-			.<Rest.Type>cast()
-			.process((data, user) ->
-			{
-				Storage.Type store = store();
-				
-				synchronized(store)
-				{
-	//				if( !user.hasRole(Constants.ROLE_CONTRIBUTOR) )
-	//					throw new HttpException(403);
-					
-					if( !data.asString("service").equals("git-upload-pack") && !data.asString("service").equals("git-receive-pack") )
-						throw new HttpException(400, "Invalid service request");
-					
-					Map<String, String> refs = Operations.refs(
-						store, 
-						root()
-						);
-	
-					byte[] pack = encodeRefsResponse(data.asString("service"), refs);
-					
-					return Data.map()
-						.put("isHttpResponse", true)
-						.put("code", 200)
-						.put("body", new String(pack, StandardCharsets.ISO_8859_1))
-						.put("headers", Data.map().put("content-encoding", null))
-						.put("mime", data.asString("service").equals("git-upload-pack") ? "application/x-git-upload-pack-advertisement" : "application/x-git-receive-pack-advertisement");
-				}
-			})
-			.url("/git/info/refs")
-			.method("GET")
-			;
-			
 		/**
 		 * Encodes the advertised Git refs according to the Smart HTTP protocol.
 		 *
@@ -3146,7 +3103,7 @@ public class Git
 		 * @param refs the refs to advertise (ref name -> object SHA)
 		 * @return the full packet-line encoded response
 		 */
-		private static byte[] encodeRefsResponse(String service, Map<String, String> refs)
+		public static byte[] encodeRefsResponse(String service, Map<String, String> refs)
 		{
 			try
 			{
@@ -3192,7 +3149,7 @@ public class Git
 		 * @param out the output stream
 		 * @param line the line content (excluding length prefix)
 		 */
-		private static void writePktLine(OutputStream out, String line) throws IOException
+		public static void writePktLine(OutputStream out, String line) throws IOException
 		{
 			byte[] bytes = (line+"\n").getBytes(StandardCharsets.UTF_8);
 			writePktLine(out, bytes);
@@ -3216,80 +3173,24 @@ public class Git
 		 *
 		 * @param out the output stream
 		 */
-		private static void writeFlush(OutputStream out) throws IOException
+		public static void writeFlush(OutputStream out) throws IOException
 		{
 			out.write("0000".getBytes(StandardCharsets.US_ASCII));
 		}
 		
-		public static Endpoint.Type upload = new Endpoint.Rest() { }
-			.template()
-			.summary("Returns GIT objects")
-			.description("This endpoint is part of the smart http git protocol and returns the response to a fetch/pull command")
-			.create()
-			.<Rest.Type>cast()
-			.process((data, user, request) ->
-			{
-				byte[] pack = null;
-				Storage.Type store = store();
-				
-				synchronized(store)
-				{
-					try
-					{
-		//				if( !user.hasRole(Constants.ROLE_CONTRIBUTOR) )
-		//					throw new HttpException(403, "Invalid credentials");
-						
-						if( !request.content().get("headers").asString("content-type").equals("application/x-git-upload-pack-request") )
-							throw new HttpException(400, "Invalid mime type");
-						
-						byte[] upload = request.content().get("body").asString().getBytes(StandardCharsets.ISO_8859_1);
-						
-						Tuple<Set<String>, Set<String>> list = decodeUploadRequest(upload);
-						
-						Tuple<String, List<Tuple<String, byte[]>>> objects = Operations.pull(
-							store, 
-							root(),
-							list.a,
-							list.b);
-						
-						pack = encodeUploadResponse(objects);
-					}
-					catch(Exception e)
-					{
-						Manager.of(Logger.class).info(Git.class, e);
-						try( ByteArrayOutputStream out = new ByteArrayOutputStream() )
-						{
-							writePktLine(out, "ERR " + (e instanceof HttpException ? ((HttpException)e).data : e.getMessage()));
-							writeFlush(out);
-							pack = out.toByteArray();
-						}
-						catch (IOException x){ /* this never happens */ }
-					}
-					
-					return Data.map()
-						.put("isHttpResponse", true)
-						.put("code", 200)
-						.put("body", new String(pack, StandardCharsets.ISO_8859_1))
-						.put("headers", Data.map().put("content-encoding", null))
-						.put("mime", "application/x-git-upload-pack-result");
-				}
-			})
-			.url("/git/git-upload-pack")
-			.method("POST")
-			;
-	
 		/**
 		 * Decodes a Git upload-pack request to extract the wants and haves.
 		 *
 		 * @param raw the raw request body bytes
 		 * @return a tuple with Set&lt;want&gt; and Set&lt;have&gt;
 		 */
-		private static Tuple<Set<String>, Set<String>> decodeUploadRequest(byte[] raw)
+		public static Tuple<Set<String>, Set<String>> decodeUploadRequest(byte[] raw)
 		{
 			Set<String> wants = new LinkedHashSet<>();
 			Set<String> haves = new LinkedHashSet<>();
 
 			int i = 0;
+			boolean firstLine = true;
 			while( i < raw.length )
 			{
 				if( i + 4 > raw.length ) throw new HttpException(400, "Corrupted or invalid pack data header");
@@ -3303,7 +3204,7 @@ public class Git
 					if( line.length() < 45 ) throw new HttpException(400, "Corrupted or invalid pack data line");
 					// first line might include capabilities after the SHA
 					String[] parts = line.split(" ");
-					if( parts.length >= 2 )
+					if( firstLine && parts.length > 2 )
 					{
 						// check that we have required capabilities
 						boolean hasNoDone = false;
@@ -3324,6 +3225,8 @@ public class Git
 					}
 					else if( parts.length == 1 )
 						wants.add(parts[0].substring(5));
+					
+					firstLine = false;
 				}
 				else if( line.startsWith("have ") )
 				{
@@ -3347,7 +3250,7 @@ public class Git
 		 * @param objects the list of Git objects (type, unwrapped content) and the sha of the matched "haves" (can be null)
 		 * @return a full packfile wrapped in a side-band stream
 		 */
-		private static byte[] encodeUploadResponse(Tuple<String, List<Tuple<String, byte[]>>> result)
+		public static byte[] encodeUploadResponse(Tuple<String, List<Tuple<String, byte[]>>> result)
 		{
 			try
 			{
@@ -3456,74 +3359,6 @@ public class Git
 			}
 		}
 		
-		public static Endpoint.Type receive = new Endpoint.Rest() { }
-			.template()
-			.summary("Accepts GIT objects")
-			.description("This endpoint is part of the smart http git protocol and accepts objects for a push command")
-			.create()
-			.<Rest.Type>cast()
-			.process((data, user, request) ->
-			{
-				byte[] response = null;
-				Storage.Type store = store();
-				
-				synchronized(store)
-				{
-					try
-					{
-		//				if( !user.hasRole(Constants.ROLE_CONTRIBUTOR) )
-		//					throw new HttpException(403, "Invalid credentials");
-						
-						if( !request.content().get("headers").asString("content-type").equals("application/x-git-receive-pack-request") )
-							throw new HttpException(400, "Invalid mime type");
-						
-						byte[] receive = request.content().get("body").asString().getBytes(StandardCharsets.ISO_8859_1);
-						
-						Tuple<Map<String, Tuple<String, String>>, List<Tuple<String, byte[]>>> list = decodeReceiveRequest(receive);
-						Map<String, Tuple<String, String>> refs = list.a;
-						List<Tuple<String, byte[]>> objects = list.b;
-						
-						Operations.push(
-							store, 
-							root(),
-							refs,
-							objects);
-						
-						String status = null;
-						Tuple<String, String> main = refs.get("refs/heads/main");
-						if( main == null )
-						{
-							status = "No changes detected on 'main' branch.\nNothing to deploy.";
-						}
-						else
-						{
-							status = Sync.apply(Bare.affectedFiles(
-								store, 
-								root(),
-								main.a,
-								main.b));
-						}
-						
-						response = encodeReceiveResponse(refs, status);
-					}
-					catch(Exception e)
-					{
-						Manager.of(Logger.class).info(Git.class, e);
-						response = encodeReceiveError((e instanceof HttpException ? ((HttpException)e).data.toString() : e.getMessage()));
-					}
-					
-					return Data.map()
-						.put("isHttpResponse", true)
-						.put("code", 200)
-						.put("body", new String(response, StandardCharsets.ISO_8859_1))
-						.put("headers", Data.map().put("content-encoding", null))
-						.put("mime", "application/x-git-receive-pack-result");
-				}
-			})
-			.url("/git/git-receive-pack")
-			.method("POST")
-			;
-			
 		/**
 		 * Decodes a receive-pack request from a Git client.
 		 *
@@ -3531,7 +3366,7 @@ public class Git
 		 * @return Tuple of (refs, objects), where refs maps ref name -> (oldSha, newSha), and objects are (type, content)
 		 * @throws IllegalArgumentException if deltas or invalid data is found
 		 */
-		private static Tuple<Map<String, Tuple<String, String>>, List<Tuple<String, byte[]>>> decodeReceiveRequest(byte[] data)
+		public static Tuple<Map<String, Tuple<String, String>>, List<Tuple<String, byte[]>>> decodeReceiveRequest(byte[] data)
 		{
 			Map<String, Tuple<String, String>> refs = new HashMap<>();
 			Map<Integer, Tuple<String, byte[]>> objects = new HashMap<>();
@@ -3666,7 +3501,7 @@ public class Git
 		 * @param message custom success message
 		 * @return a full receive response
 		 */
-		private static byte[] encodeReceiveResponse(Map<String, Tuple<String, String>> refs, String message)
+		public static byte[] encodeReceiveResponse(Map<String, Tuple<String, String>> refs, String message)
 		{
 			if( message == null || message.isEmpty() ) message = "Complete.\n";
 			if( !message.endsWith("\n") ) message += "\n";
@@ -3717,7 +3552,7 @@ public class Git
 		 * @param message the error message to send to the client
 		 * @return encoded error response
 		 */
-		private static byte[] encodeReceiveError(String message)
+		public static byte[] encodeReceiveError(String message)
 		{
 			if( !message.endsWith("\n") ) message += "\n";
 			

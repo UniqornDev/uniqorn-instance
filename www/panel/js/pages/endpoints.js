@@ -179,13 +179,9 @@ var x = new Promise((ok, nok) =>
 						Notify.warning(Translator.get('endpoints.workspace.empty'));
 						return;
 					}
-					if( form.elements.prefix.value.length > 0 )
+					if( form.elements.name.value.length > 0 )
 					{
-						if( !form.elements.prefix.value.startsWith("/") )
-							form.elements.prefix.value = "/" + form.elements.prefix.value;
-						if( form.elements.prefix.value.endsWith("/") )
-							form.elements.prefix.value = form.elements.prefix.value.slice(0,-1);
-						if( !/^\/(?!\.{1,2}(\/|$))(?:[^\/?#]+(?:\/(?!\.{1,2}(\/|$))[^\/?#]+)*)?$/.test(form.elements.prefix.value) )
+						if( !/^[a-zA-Z0-9_.-]+$/.test(form.elements.name.value) )
 						{
 							Notify.warning(Translator.get('endpoints.workspace.invalid'));
 							return;
