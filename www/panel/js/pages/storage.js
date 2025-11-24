@@ -246,7 +246,10 @@ var x = new Promise((ok, nok) =>
 								Node.append(d, self.addStorage_params(this.value));
 							}}, [
 								Node.option({value: 'file'}, "Filesystem"),
-								Node.option({value: 'aws'}, "Amazon S3")
+								Node.option({value: 'google'}, "Google Drive"),
+								Node.option({value: 'dropbox'}, "Dropbox"),
+								Node.option({value: 'aws'}, "Amazon S3"),
+								Node.option({value: 'onedrive'}, "One Drive")
 								// TODO : support other object storages
 							])
 						]),
@@ -450,7 +453,9 @@ var x = new Promise((ok, nok) =>
 							Node.label(Translator.get('storage.database.type')),
 							Node.select({name: 'type'}, [
 								Node.option({value: 'mariadb'}, "Mariadb / Mysql"),
-								Node.option({value: 'pgsql'}, "Postgresql")
+								Node.option({value: 'pgsql'}, "Postgresql"),
+								Node.option({value: 'sqlserver'}, "SQLServer"),
+								Node.option({value: 'oracle'}, "Oracle")
 							])
 						]),
 						Node.fieldset([
