@@ -40,12 +40,18 @@ var x = new Promise((ok, nok) =>
 				
 				Node.append(this.dom,
 				[
-					ae.userlevel == 'manager' ? Node.div({className: 'action'},
+					Node.div({className: 'action'},
 					[
-						Node.button({className: 'raised', click: (e) => { e.preventDefault(); self.reboot(); }}, [
+						ae.userlevel == 'manager' ? Node.button({className: 'raised', click: (e) => { e.preventDefault(); self.downloadLogs(); }}, [
+							Node.span({className: 'icon'}, 'download'), 
+							Node.span(Translator.get('troubleshoot.download'))]) : null,
+						ae.userlevel == 'manager' ? Node.button({className: 'raised', click: (e) => { e.preventDefault(); self.clearLogs(); }}, [
+							Node.span({className: 'icon'}, 'delete_forever'), 
+							Node.span(Translator.get('troubleshoot.delete'))]) : null,
+						ae.userlevel == 'manager' ? Node.button({className: 'raised', click: (e) => { e.preventDefault(); self.reboot(); }}, [
 							Node.span({className: 'icon'}, 'power_settings_new'), 
-							Node.span(Translator.get('troubleshoot.reboot'))])
-					]) : null,
+							Node.span(Translator.get('troubleshoot.reboot'))]) : null
+					]),
 					Node.section(
 					[
 						Node.h2([
@@ -303,6 +309,64 @@ var x = new Promise((ok, nok) =>
 						Node.button({click: function(e) { e.preventDefault(); m.ok(); }}, Translator.get('cancel')),
 					])
 				], true);
+			},
+			
+			clearLogs: function()
+			{
+				var self = this;
+				
+				Modal.prompt(Translator.get('troubleshoot.delete.confirm', name),
+					Node.input({type: 'date'})).then(form =>
+				{
+					if( !form.value ) return;
+					
+					self.dom.classList.add('wait');
+					Ajax.delete('/api/manager/logs', {data: {until: form.valueAsDate.getTime()}}).then(() =>
+					{
+						self.dom.classList.remove('wait');
+						Notify.success(Translator.get('troubleshoot.delete.success'));
+						self.init();
+					}, (error) =>
+					{
+						self.dom.classList.remove('wait');
+						if( error.response && error.response.error && error.response.error.message )
+							Notify.error(ae.safeHtml(error.response.error.message));
+						else
+							Notify.error(Translator.get('troubleshoot.delete.error'));
+					});
+				}, () => {});
+			},
+			
+			downloadLogs: function()
+			{
+				var self = this;
+				
+				Modal.prompt(Translator.get('troubleshoot.download.confirm', name),
+					Node.form(
+					[
+						Node.input({type: 'date', name: 'from'}),
+						Node.input({type: 'date', name: 'to'})
+					])).then(form =>
+				{
+					if( !form.from.value || !form.to.value ) return;
+					
+					self.dom.classList.add('wait');
+					Ajax.get('/api/manager/logs/download', {data: {from: form.from.valueAsDate.getTime(), to: form.to.valueAsDate.getTime()}, responseType: 'blob'}).then((response) =>
+					{
+						self.dom.classList.remove('wait');
+						var name = response.headers["content-disposition"] || undefined;
+						if( name ) name = name.match(/filename=([^;\n^]*)/i)[1].replaceAll('"','');
+						Node.a({href: URL.createObjectURL(response.response), download: name||'logs.zip', target: '_blank'}).click();
+						Notify.success(Translator.get('troubleshoot.download.success'));
+					}, (error) =>
+					{
+						self.dom.classList.remove('wait');
+						if( error.response && error.response.error && error.response.error.message )
+							Notify.error(ae.safeHtml(error.response.error.message));
+						else
+							Notify.error(Translator.get('troubleshoot.download.error'));
+					});
+				}, () => {});
 			}
 		});
 		

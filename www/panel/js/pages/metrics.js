@@ -20,6 +20,10 @@ var x = new Promise((ok, nok) =>
 			{
 				while(this.dom.firstChild) this.dom.firstChild.remove();
 				this.data = null;
+				if( this.graph1 ) { this.graph1.destroy(); this.graph1 = null; }
+				if( this.graph2 ) { this.graph2.destroy(); this.graph2 = null; }
+				if( this.graph3 ) { this.graph3.destroy(); this.graph3 = null; }
+				if( this.graph4 ) { this.graph4.destroy(); this.graph4 = null; }
 				return Promise.resolve(); 
 			},
 			
@@ -36,9 +40,12 @@ var x = new Promise((ok, nok) =>
 				this.dom.append(
 					Node.div({className: 'action'},
 					[
-						Node.button({className: 'raised', click: (e) => { e.preventDefault(); self.clearMetrics(); }}, [
+						ae.userlevel == 'manager' ? Node.button({className: 'raised', click: (e) => { e.preventDefault(); self.downloadMetrics(); }}, [
+							Node.span({className: 'icon'}, 'download'), 
+							Node.span(Translator.get('metrics.download'))]) : null,
+						ae.userlevel == 'manager' ? Node.button({className: 'raised', click: (e) => { e.preventDefault(); self.clearMetrics(); }}, [
 							Node.span({className: 'icon'}, 'delete_forever'), 
-							Node.span(Translator.get('metrics.clear'))])
+							Node.span(Translator.get('metrics.clear'))]) : null
 					]),
 					Node.section(
 					[
@@ -185,6 +192,11 @@ var x = new Promise((ok, nok) =>
 					else if( index == 3 ) tab = 'custom';
 				}
 				
+				if( this.graph1 ) { this.graph1.destroy(); this.graph1 = null; }
+				if( this.graph2 ) { this.graph2.destroy(); this.graph2 = null; }
+				if( this.graph3 ) { this.graph3.destroy(); this.graph3 = null; }
+				if( this.graph4 ) { this.graph4.destroy(); this.graph4 = null; }
+				
 				var g1 = null, g2 = null, g3 = null, g4 = null, category = null, filter1 = null, filter2 = null;
 				if( tab == 'api' )
 				{
@@ -216,7 +228,6 @@ var x = new Promise((ok, nok) =>
 				if( g1 )
 				{
 					// graph 1: total call count
-					if( self.graph1 ) self.graph1.destroy();
 					self.graph1 = new Chart(g1.getContext('2d'),
 					{
 						type: 'line',
@@ -268,7 +279,6 @@ var x = new Promise((ok, nok) =>
 				if( g2 )
 				{
 					// graph 2: success/error as %
-					if( self.graph2 ) self.graph2.destroy();
 					self.graph2 = new Chart(g2.getContext('2d'),
 					{
 						type: 'bar',
@@ -313,7 +323,6 @@ var x = new Promise((ok, nok) =>
 				if( g3 )
 				{
 					// graph 3: avg time with std (or min/max)
-					if( self.graph3 ) self.graph3.destroy();
 					self.graph3 = new Chart(g3.getContext('2d'),
 					{
 						type: 'line',
@@ -367,7 +376,6 @@ var x = new Promise((ok, nok) =>
 				if( g4 )
 				{
 					// graph 4: cumulated sum
-					if( self.graph4 ) self.graph4.destroy();
 					self.graph4 = new Chart(g4.getContext('2d'),
 					{
 						type: 'line',
@@ -618,6 +626,38 @@ var x = new Promise((ok, nok) =>
 							Notify.error(ae.safeHtml(error.response.error.message));
 						else
 							Notify.error(Translator.get('metrics.delete.error'));
+					});
+				}, () => {});
+			},
+			
+			downloadMetrics: function()
+			{
+				var self = this;
+				
+				Modal.prompt(Translator.get('metrics.download.confirm', name),
+					Node.form(
+					[
+						Node.input({type: 'date', name: 'from'}),
+						Node.input({type: 'date', name: 'to'})
+					])).then(form =>
+				{
+					if( !form.from.value || !form.to.value ) return;
+					
+					self.dom.classList.add('wait');
+					Ajax.get('/api/manager/metrics/download', {data: {from: form.from.valueAsDate.getTime(), to: form.to.valueAsDate.getTime()}, responseType: 'blob'}).then((response) =>
+					{
+						self.dom.classList.remove('wait');
+						var name = response.headers["content-disposition"] || undefined;
+						if( name ) name = name.match(/filename=([^;\n^]*)/i)[1].replaceAll('"','');
+						Node.a({href: URL.createObjectURL(response.response), download: name||'metrics.zip', target: '_blank'}).click();
+						Notify.success(Translator.get('metrics.download.success'));
+					}, (error) =>
+					{
+						self.dom.classList.remove('wait');
+						if( error.response && error.response.error && error.response.error.message )
+							Notify.error(ae.safeHtml(error.response.error.message));
+						else
+							Notify.error(Translator.get('metrics.download.error'));
 					});
 				}, () => {});
 			}
