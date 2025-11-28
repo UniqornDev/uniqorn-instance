@@ -128,7 +128,10 @@ var x = new Promise((ok, nok) =>
 					self.dom.classList.remove('wait');
 				}, (error) =>
 				{
-					Notify.error(Translator.get('fetch.error'));
+					if( error.response && error.response.error && error.response.error.message )
+						Notify.error(ae.safeHtml(error.response.error.message));
+					else
+						Notify.error(Translator.get('fetch.error'));
 					self.dom.classList.remove('wait');
 				});
 			},
@@ -244,10 +247,13 @@ var x = new Promise((ok, nok) =>
 										Notify.success(Translator.get('security.role.delete.success'));
 										m.ok();
 										self.init();
-									}, () =>
+									}, (error) =>
 									{
 										self.dom.classList.remove('wait');
-										Notify.error(Translator.get('security.role.delete.error'));
+										if( error.response && error.response.error && error.response.error.message )
+											Notify.error(ae.safeHtml(error.response.error.message));
+										else
+											Notify.error(Translator.get('security.role.delete.error'));
 									});
 								}, () => {});
 							}}, Translator.get('remove')),
@@ -273,10 +279,13 @@ var x = new Promise((ok, nok) =>
 										Notify.success(Translator.get('security.role.rename.success'));
 										m.ok();
 										self.init();
-									}, () =>
+									}, (error) =>
 									{
 										self.dom.classList.remove('wait');
-										Notify.error(Translator.get('security.role.rename.error'));
+										if( error.response && error.response.error && error.response.error.message )
+											Notify.error(ae.safeHtml(error.response.error.message));
+										else
+											Notify.error(Translator.get('security.role.rename.error'));
 									});
 								}, () => {});
 							}}, Translator.get('rename')),
@@ -284,7 +293,10 @@ var x = new Promise((ok, nok) =>
 					]);
 				}, (error) => 
 				{
-					Notify.error(Translator.get('fetch.error'));
+					if( error.response && error.response.error && error.response.error.message )
+						Notify.error(ae.safeHtml(error.response.error.message));
+					else
+						Notify.error(Translator.get('fetch.error'));
 					m.nok();
 				});
 			},
@@ -376,10 +388,13 @@ var x = new Promise((ok, nok) =>
 										Notify.success(Translator.get('security.group.delete.success'));
 										m.ok();
 										self.init();
-									}, () =>
+									}, (error) =>
 									{
 										self.dom.classList.remove('wait');
-										Notify.error(Translator.get('security.group.delete.error'));
+										if( error.response && error.response.error && error.response.error.message )
+											Notify.error(ae.safeHtml(error.response.error.message));
+										else
+											Notify.error(Translator.get('security.group.delete.error'));
 									});
 								}, () => {});
 							}}, Translator.get('remove')),
@@ -405,10 +420,13 @@ var x = new Promise((ok, nok) =>
 										Notify.success(Translator.get('security.group.rename.success'));
 										m.ok();
 										self.init();
-									}, () =>
+									}, (error) =>
 									{
 										self.dom.classList.remove('wait');
-										Notify.error(Translator.get('security.group.rename.error'));
+										if( error.response && error.response.error && error.response.error.message )
+											Notify.error(ae.safeHtml(error.response.error.message));
+										else
+											Notify.error(Translator.get('security.group.rename.error'));
 									});
 								}, () => {});
 							}}, Translator.get('rename')),
@@ -416,7 +434,10 @@ var x = new Promise((ok, nok) =>
 					]);
 				}, (error) => 
 				{
-					Notify.error(Translator.get('fetch.error'));
+					if( error.response && error.response.error && error.response.error.message )
+						Notify.error(ae.safeHtml(error.response.error.message));
+					else
+						Notify.error(Translator.get('fetch.error'));
 					m.nok();
 				});
 			},
@@ -521,10 +542,13 @@ var x = new Promise((ok, nok) =>
 										Modal.alert(Translator.get('security.consumer.reveal.result', result.response.token));
 									else
 										Modal.alert(Translator.get('security.consumer.reveal.empty'));
-								}, () =>
+								}, (error) =>
 								{
 									self.dom.classList.remove('wait');
-									Notify.error(Translator.get('security.consumer.reveal.error'));
+									if( error.response && error.response.error && error.response.error.message )
+										Notify.error(ae.safeHtml(error.response.error.message));
+									else
+										Notify.error(Translator.get('security.consumer.reveal.error'));
 								});
 							}}, [
 								Node.span({className: 'icon'}, 'visibility'), 
@@ -544,7 +568,10 @@ var x = new Promise((ok, nok) =>
 									}, () =>
 									{
 										self.dom.classList.remove('wait');
-										Notify.error(Translator.get('security.consumer.rotate.error'));
+										if( error.response && error.response.error && error.response.error.message )
+											Notify.error(ae.safeHtml(error.response.error.message));
+										else
+											Notify.error(Translator.get('security.consumer.rotate.error'));
 									});
 								}, () => {});
 							}}, [
@@ -594,10 +621,13 @@ var x = new Promise((ok, nok) =>
 										Notify.success(Translator.get('security.consumer.rename.success'));
 										m.ok();
 										self.init();
-									}, () =>
+									}, (error) =>
 									{
 										self.dom.classList.remove('wait');
-										Notify.error(Translator.get('security.consumer.rename.error'));
+										if( error.response && error.response.error && error.response.error.message )
+											Notify.error(ae.safeHtml(error.response.error.message));
+										else
+											Notify.error(Translator.get('security.consumer.rename.error'));
 									});
 								}, () => {});
 							}}, Translator.get('rename')),
@@ -605,7 +635,10 @@ var x = new Promise((ok, nok) =>
 					]);
 				}, (error) => 
 				{
-					Notify.error(Translator.get('fetch.error'));
+					if( error.response && error.response.error && error.response.error.message )
+						Notify.error(ae.safeHtml(error.response.error.message));
+					else
+						Notify.error(Translator.get('fetch.error'));
 					m.nok();
 				});
 			},
@@ -670,7 +703,10 @@ var x = new Promise((ok, nok) =>
 							}, (error) =>
 							{
 								self.dom.classList.remove('wait');
-								Notify.error(Translator.get('security.consumer.groups.error'));
+								if( error.response && error.response.error && error.response.error.message )
+									Notify.error(ae.safeHtml(error.response.error.message));
+								else
+									Notify.error(Translator.get('security.consumer.groups.error'));
 							});
 						}}, Translator.get('save')),
 						Node.button({click: function(e)
@@ -728,7 +764,10 @@ var x = new Promise((ok, nok) =>
 							}, (error) =>
 							{
 								self.dom.classList.remove('wait');
-								Notify.error(Translator.get('security.consumer.roles.error'));
+								if( error.response && error.response.error && error.response.error.message )
+									Notify.error(ae.safeHtml(error.response.error.message));
+								else
+									Notify.error(Translator.get('security.consumer.roles.error'));
 							});
 						}}, Translator.get('save')),
 						Node.button({click: function(e)
@@ -831,10 +870,13 @@ var x = new Promise((ok, nok) =>
 										self.dom.classList.remove('wait');
 										Notify.success(Translator.get('security.user.reset.success'));
 										Modal.alert(Translator.get('security.user.reset.result', result.response.password));
-									}, () =>
+									}, (error) =>
 									{
 										self.dom.classList.remove('wait');
-										Notify.error(Translator.get('security.user.reset.error'));
+										if( error.response && error.response.error && error.response.error.message )
+											Notify.error(ae.safeHtml(error.response.error.message));
+										else
+											Notify.error(Translator.get('security.user.reset.error'));
 									});
 								}, () => {});
 							}}, [
@@ -889,10 +931,13 @@ var x = new Promise((ok, nok) =>
 										Notify.success(Translator.get('security.user.rename.success'));
 										m.ok();
 										self.init();
-									}, () =>
+									}, (error) =>
 									{
 										self.dom.classList.remove('wait');
-										Notify.error(Translator.get('security.user.rename.error'));
+										if( error.response && error.response.error && error.response.error.message )
+											Notify.error(ae.safeHtml(error.response.error.message));
+										else
+											Notify.error(Translator.get('security.user.rename.error'));
 									});
 								}, () => {});
 							}}, Translator.get('update')),
@@ -900,7 +945,10 @@ var x = new Promise((ok, nok) =>
 					);
 				}, (error) => 
 				{
-					Notify.error(Translator.get('fetch.error'));
+					if( error.response && error.response.error && error.response.error.message )
+						Notify.error(ae.safeHtml(error.response.error.message));
+					else
+						Notify.error(Translator.get('fetch.error'));
 					m.nok();
 				});
 			},

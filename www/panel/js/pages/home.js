@@ -60,7 +60,10 @@ var x = new Promise((ok, nok) =>
 					self.dom.classList.remove('wait');
 				}, (error) =>
 				{
-					Notify.error(Translator.get('fetch.error'));
+					if( error.response && error.response.error && error.response.error.message )
+						Notify.error(ae.safeHtml(error.response.error.message));
+					else
+						Notify.error(Translator.get('fetch.error'));
 					self.dom.classList.remove('wait');
 				});
 			},
@@ -118,13 +121,13 @@ var x = new Promise((ok, nok) =>
 			
 			withUnits: function(n)
 			{
-				if( n < 1000 ) return (Math.round(n * 100) / 100) + '';
+				if( n < 1000 ) return (Math.round(n * 10) / 10) + '';
 				n /= 1000;
-				if( n < 1000 ) return (Math.round(n * 100) / 100) + 'k';
+				if( n < 1000 ) return (Math.round(n * 10) / 10) + 'k';
 				n /= 1000;
-				if( n < 1000 ) return (Math.round(n * 100) / 100) + 'M';
+				if( n < 1000 ) return (Math.round(n * 10) / 10) + 'M';
 				n /= 1000;
-				return (Math.round(n * 100) / 100) + 'G';
+				return (Math.round(n * 10) / 10) + 'G';
 			},
 		});
 		

@@ -301,17 +301,13 @@ var x = new Promise((ok, nok) =>
 				Modal.prompt(
 					Node.h2(Translator.get('me.token.create')), 
 					Node.form([
-//						Node.fieldset([
-							Node.label(Translator.get('me.token.scope')),
-							Node.select({name: 'scope'}, [
-								Node.option({value: 'git'}, "git"),
-								Node.option({value: 'api'}, "api"),
-							]),
-//						]),
-//						Node.fieldset([
-							Node.label(Translator.get('me.token.validity')),
-							Node.input({type: 'number', name: 'validity', min: 0, max: 8760, step: 24, value: 1})
-//						])
+						Node.label(Translator.get('me.token.scope')),
+						Node.select({name: 'scope'}, [
+							Node.option({value: 'git'}, "git"),
+							Node.option({value: 'api'}, "api"),
+						]),
+						Node.label(Translator.get('me.token.validity')),
+						Node.input({type: 'number', name: 'validity', min: 0, max: 8760, step: 24, value: 1})
 					])
 				).then(form =>
 				{
@@ -320,7 +316,7 @@ var x = new Promise((ok, nok) =>
 					{
 						Notify.success(Translator.get('me.token.create.success'));
 						self.initToken();
-					}, () =>
+					}, (error) =>
 					{
 						if( error.response && error.response.error && error.response.error.message )
 							Notify.error(ae.safeHtml(error.response.error.message));

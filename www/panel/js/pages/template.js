@@ -56,6 +56,10 @@ var x = new Promise((ok, nok) =>
 							Node.span({className: 'icon'}, 'storage'), 
 							Translator.get('menu.storage')
 						]),
+						plan == "trial" || ae.userlevel == 'contributor' ? null : Node.li({className: location.hash == '#metrics' ? 'selected' : '', dataset: {link: 'metrics'}}, [
+							Node.span({className: 'icon'}, 'monitoring'), 
+							Translator.get('menu.metrics')
+						]),
 						plan == "trial" ? null : Node.li({className: location.hash == '#troubleshoot' ? 'selected' : '', dataset: {link: 'troubleshoot'}}, [
 							Node.span({className: 'icon'}, 'bug_report'), 
 							Translator.get('menu.troubleshoot')
@@ -79,7 +83,10 @@ var x = new Promise((ok, nok) =>
 					]));
 				}, (error) =>
 				{
-					Notify.error(Translator.get('fetch.error'));
+					if( error.response && error.response.error && error.response.error.message )
+						Notify.error(ae.safeHtml(error.response.error.message));
+					else
+						Notify.error(Translator.get('fetch.error'));
 					self.dom.classList.remove('wait');
 				});
 				

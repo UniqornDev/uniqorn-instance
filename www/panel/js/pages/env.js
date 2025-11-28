@@ -78,7 +78,10 @@ var x = new Promise((ok, nok) =>
 					self.dom.classList.remove('wait');
 				}, (error) =>
 				{
-					Notify.error(Translator.get('fetch.error'));
+					if( error.response && error.response.error && error.response.error.message )
+						Notify.error(ae.safeHtml(error.response.error.message));
+					else
+						Notify.error(Translator.get('fetch.error'));
 					self.dom.classList.remove('wait');
 				});
 			},
@@ -171,10 +174,13 @@ var x = new Promise((ok, nok) =>
 						self.dom.classList.remove('wait');
 						Notify.success(Translator.get('env.delete.success'));
 						self.init();
-					}, () =>
+					}, (error) =>
 					{
 						self.dom.classList.remove('wait');
-						Notify.error(Translator.get('env.delete.error'));
+						if( error.response && error.response.error && error.response.error.message )
+							Notify.error(ae.safeHtml(error.response.error.message));
+						else
+							Notify.error(Translator.get('env.delete.error'));
 					});
 				}, () => {});
 			}

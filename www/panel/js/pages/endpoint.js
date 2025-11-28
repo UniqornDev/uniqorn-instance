@@ -136,7 +136,10 @@ var x = new Promise((ok, nok) =>
 					self.dom.classList.remove('wait');
 				}, (error) =>
 				{
-					Notify.error(Translator.get('fetch.error'));
+					if( error.response && error.response.error && error.response.error.message )
+						Notify.error(ae.safeHtml(error.response.error.message));
+					else
+						Notify.error(Translator.get('fetch.error'));
 					self.dom.classList.remove('wait');
 				});
 			},
@@ -158,10 +161,13 @@ var x = new Promise((ok, nok) =>
 						self.dom.classList.remove('wait');
 						Notify.success(Translator.get('endpoint.delete.success'));
 						location.href = '#endpoints';
-					}, () =>
+					}, (error) =>
 					{
+						if( error.response && error.response.error && error.response.error.message )
+							Notify.error(ae.safeHtml(error.response.error.message));
+						else
+							Notify.error(Translator.get('endpoint.delete.error'));
 						self.dom.classList.remove('wait');
-						Notify.error(Translator.get('endpoint.delete.error'));
 					});
 				}, () => {});
 			},
@@ -208,7 +214,7 @@ var x = new Promise((ok, nok) =>
 							}, (error) =>
 							{	
 								m.dom.classList.remove('wait');
-								if( error.response && error.response.error && error.response.error.line )
+								if( error.response && error.response.error && error.response.error.message )
 									Modal.alert(ae.safeHtml(error.response.error.message));
 								else
 									Notify.error(Translator.get('endpoint.head.error'));
@@ -253,8 +259,11 @@ var x = new Promise((ok, nok) =>
 					Prism.highlightElement(m.dom.querySelector('code'));
 				}, (error) =>
 				{
+					if( error.response && error.response.error && error.response.error.message )
+						Notify.error(ae.safeHtml(error.response.error.message));
+					else
+						Notify.error(Translator.get('endpoint.version.fetch.error'));
 					self.dom.classList.remove('wait');
-					Notify.error(Translator.get('endpoint.version.fetch.error'));
 				});
 			},
 		});

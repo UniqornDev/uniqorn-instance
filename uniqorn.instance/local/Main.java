@@ -1,19 +1,27 @@
 package local;
 
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 
 import aeonics.Plugin;
 import aeonics.data.Data;
 import aeonics.entity.Registry;
+import aeonics.entity.Step;
 import aeonics.entity.Storage;
+import aeonics.entity.Step.Destination;
 import aeonics.entity.security.Multifactor;
 import aeonics.entity.security.Policy;
 import aeonics.entity.security.Role;
 import aeonics.entity.security.Rule;
 import aeonics.manager.*;
 import aeonics.manager.Lifecycle.Phase;
+import aeonics.template.Channel;
 import aeonics.template.Factory;
 import aeonics.template.Parameter;
+import aeonics.util.Json;
+import aeonics.util.StringUtils;
 import aeonics.util.Snapshotable.SnapshotMode;
 import uniqorn.Api;
 import uniqorn.Endpoint;
@@ -30,6 +38,7 @@ public class Main extends Plugin
 		Lifecycle.on(Phase.LOAD, this::onLoad);
 		Lifecycle.on(Phase.CONFIG, this::onConfig);
 		Lifecycle.on(Phase.RUN, this::onRun);
+		Lifecycle.after(Phase.RUN, this::setupMetrics);
 		Lifecycle.after(Phase.RUN, this::recompile);
 	}
 	
@@ -127,20 +136,22 @@ public class Main extends Plugin
 			.description("Internal flag to specify that defaults have been initialized.")
 			.format(Parameter.Format.BOOLEAN)
 			.rule(Parameter.Rule.BOOLEAN)
-			.optional(true)
 			.defaultValue(false));
 		config.declare(Git.class, new Parameter("storage")
 			.summary("Git storage")
 			.description("ID of the storage to use as backend for GIT operations.")
 			.format(Parameter.Format.TEXT)
-			.optional(false)
 			.defaultValue(Constants.LOCAL_STORAGE));
 		config.declare(Git.class, new Parameter("root")
 			.summary("Git root")
 			.description("Root path of the git repository in the storage.")
 			.format(Parameter.Format.TEXT)
-			.optional(false)
 			.defaultValue("git"));
+		config.declare(Api.class, new Parameter("metrics")
+			.summary("Metrics directory")
+			.description("Root path of the metrics folder in the storage.")
+			.format(Parameter.Format.TEXT)
+			.defaultValue("metrics"));
 	}
 	
 	private void onConfig()
@@ -250,5 +261,62 @@ public class Main extends Plugin
 		}
 		
 		Git.Sync.resync();
+	}
+	
+	private void setupMetrics()
+	{
+		Step.Type previous = Registry.of(Step.class).get("10000000-2000000000000000"); // default monitor scheduled task
+		if( previous == null )
+		{
+			Manager.of(Logger.class).warning(Api.class, "Metrics data producer is not available");
+			return;
+		}
+		
+		final Object lock = new Object();
+		Destination.Type d = new Destination() { }
+			.template()
+			.summary("Metrics Aggregator")
+			.<Destination.Template>cast()
+			.input(new Channel("data").summary("Data"))
+			.create()
+			.internal(true)
+			.snapshotMode(SnapshotMode.NONE)
+			.<Destination.Type>cast()
+			.processor((message, input) ->
+			{
+				try
+				{
+					synchronized(lock)
+					{
+						Data data = message.content();
+						if( !data.isMap() || data.isEmpty() ) return;
+
+						long from = data.asLong("_from");
+						data = data.get(Constants.MONITOR_CATEGORY);
+						if( data.isEmpty() ) return;
+						data.put("_from", from);
+
+						ZonedDateTime time = Instant.ofEpochMilli(from).atZone(ZoneOffset.UTC);
+						String year = String.format("%04d", time.getYear());
+						String month = String.format("%02d", time.getMonthValue());
+						String day = String.format("%02d", time.getDayOfMonth());
+						
+						Storage.Type s = Registry.of(Storage.class).get(Constants.LOCAL_STORAGE);
+						String path = Manager.of(Config.class).get(Api.class, "metrics").asString() + "/" + year + "/" + month + "/" + day + ".jz";
+						byte[] zip = s.get(path);
+						Data daily = zip == null ? Data.list() : Json.decode(StringUtils.decompress(zip));
+						daily.add(data);
+						zip = StringUtils.compress(daily.toString());
+						s.put(path, zip);
+					}
+				}
+				catch(Exception e)
+				{
+					Manager.of(Logger.class).warning(Monitor.class, e);
+				}
+			});
+		previous.link("metrics", d, "data");
+		
+		Manager.of(Config.class).set(Monitor.class, "enabled", true);
 	}
 }

@@ -135,10 +135,16 @@ public class ContributorEndpoints
 			.<Rest.Type>cast()
 			.process(data ->
 			{
+				java.io.File disk = new java.io.File(Manager.of(Config.class).get(Api.class, "storage").asString());
+				
 				Data info = Data.map()
 					.put("plan", Manager.of(Config.class).get(Api.class, "plan"))
 					.put("prefix", Manager.of(Config.class).get(Api.class, "prefix"))
 					.put("limits", Data.list()
+						.add(Data.map()
+							.put("name", "disk")
+							.put("max", disk.getTotalSpace())
+							.put("current", disk.getTotalSpace() - disk.getFreeSpace()))
 						.add(Data.map()
 							.put("name", "workspaces")
 							.put("max", Manager.of(Config.class).get(Api.class, "workspaces"))

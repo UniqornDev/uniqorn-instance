@@ -289,12 +289,15 @@ var x = new Promise((ok, nok) =>
 									Ajax.get('/api/ping').then((result) =>
 									{
 										location.reload(true);
-									}, (error) => {});
+									}, () => {});
 								}, 2000);
-							}, () =>
+							}, (error) =>
 							{
 								document.body.classList.remove('wait');
-								Notify.error(Translator.get('troubleshoot.reboot.error'));
+								if( error.response && error.response.error && error.response.error.message )
+									Notify.error(ae.safeHtml(error.response.error.message));
+								else
+									Notify.error(Translator.get('troubleshoot.reboot.error'));
 							});
 						}}, Translator.get('troubleshoot.reboot')),
 						Node.button({click: function(e) { e.preventDefault(); m.ok(); }}, Translator.get('cancel')),

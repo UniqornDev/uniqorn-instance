@@ -11,6 +11,8 @@ import aeonics.http.Endpoint;
 import aeonics.http.HttpException;
 import aeonics.manager.Logger;
 import aeonics.manager.Manager;
+import aeonics.manager.Monitor;
+import aeonics.util.StringUtils;
 import aeonics.util.Tuples.Tuple;
 import uniqorn.Api;
 import uniqorn.Workspace;
@@ -42,13 +44,18 @@ public class Router extends Endpoint
 		{
 			String method = request.content().asString("method");
 			String path = request.content().asString("path").substring(prefix().length());
+			User.Type user = Objects.requireNonNullElse(Registry.of(User.class).get(request.user()), User.ANONYMOUS);
 
 			Manager.of(Logger.class).log(Logger.FINER, Api.class, "{} {}{} call from {} authenticated as {}", 
 				method,
 				prefix(),
 				path,
 				request.connection() == null ? "0.0.0.0" : request.connection().clientIp(),
-				Objects.requireNonNullElse(Registry.of(User.class).get(request.user()), User.ANONYMOUS).name());
+				user.login());
+			
+			long start = System.nanoTime();
+			long stop = start;
+			int code = 200;
 			
 			try
 			{
@@ -71,15 +78,53 @@ public class Router extends Endpoint
 						if( r == null ) throw new HttpException(404); // race condition
 						
 						request.content().put("path", path.substring(workspacePrefix.length()));
-						return r.process(request);
+						
+						Data response = null;
+						try
+						{
+							response = r.process(request);
+							if( response.isMap() && response.asBool("isHttpResponse") )
+							{
+								if( response.isEmpty("code") )
+									code = response.isEmpty("body") ? 204 : 200;
+								else
+									code = response.asInt("code");
+							}
+							else
+								code = response.isEmpty() ? 204 : 200;
+							
+							return response;
+						}
+						finally
+						{
+							stop = System.nanoTime();
+						}
 					}
 				}
 				throw new HttpException(404);
 			}
 			catch(Exception e)
 			{
+				if( e instanceof HttpException )
+					code = ((HttpException)e).code;
+				else
+					code = 500;
+				
 				Manager.of(Logger.class).log(Logger.FINER, Api.class, e);
 				throw e;
+			}
+			finally
+			{
+				Manager.of(Monitor.class).add(
+					Constants.MONITOR_CATEGORY, 
+					Constants.MONITOR_TYPE_ENDPOINT, 
+					path, 
+					""+code, stop-start);
+				Manager.of(Monitor.class).add(
+					Constants.MONITOR_CATEGORY, 
+					Constants.MONITOR_TYPE_USER, 
+					user.login(), 
+					""+code, stop-start);
 			}
 		}
 	}

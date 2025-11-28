@@ -105,7 +105,10 @@ var x = new Promise((ok, nok) =>
 										Notify.success(Translator.get('endpoints.endpoint.' + (enabled?'enable':'disable') + ".success"));
 									}, (error) =>
 									{
-										Notify.error(Translator.get('endpoints.endpoint.' + (enabled?'enable':'disable') + ".error"));
+										if( error.response && error.response.error && error.response.error.message )
+											Notify.error(ae.safeHtml(error.response.error.message));
+										else
+											Notify.error(Translator.get('endpoints.endpoint.' + (enabled?'enable':'disable') + ".error"));
 									});
 								}})
 							])
@@ -115,7 +118,10 @@ var x = new Promise((ok, nok) =>
 					self.dom.classList.remove('wait');
 				}, (error) =>
 				{
-					Notify.error(Translator.get('fetch.error'));
+					if( error.response && error.response.error && error.response.error.message )
+						Notify.error(ae.safeHtml(error.response.error.message));
+					else
+						Notify.error(Translator.get('fetch.error'));
 					self.dom.classList.remove('wait');
 				});
 			},
@@ -255,10 +261,13 @@ var x = new Promise((ok, nok) =>
 						self.dom.classList.remove('wait');
 						Notify.success(Translator.get('endpoints.workspace.delete.success'));
 						self.init();
-					}, () =>
+					}, (error) =>
 					{
+						if( error.response && error.response.error && error.response.error.message )
+							Notify.error(ae.safeHtml(error.response.error.message));
+						else
+							Notify.error(Translator.get('endpoints.workspace.delete.error'));
 						self.dom.classList.remove('wait');
-						Notify.error(Translator.get('endpoints.workspace.delete.error'));
 					});
 				}, () => {});
 			},
@@ -323,7 +332,7 @@ var x = new Promise((ok, nok) =>
 							}, (error) =>
 							{	
 								m.dom.classList.remove('wait');
-								if( error.response && error.response.error && error.response.error.line )
+								if( error.response && error.response.error && error.response.error.message )
 									Modal.alert(ae.safeHtml(error.response.error.message));
 								else
 									Notify.error(Translator.get('endpoints.endpoint.deploy.error'));

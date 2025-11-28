@@ -31,4 +31,9 @@ public class Constants
 		"pgsql", uniqorn.database.Pgsql.class,
 		"mariadb", uniqorn.database.Mariadb.class
 	);
+	
+	public static final String MONITOR_CATEGORY = "uniqorn";
+	public static final String MONITOR_TYPE_ENDPOINT = "endpoint";
+	public static final String MONITOR_TYPE_USER = "user";
+	public static final String MONITOR_TYPE_CUSTOM = "custom";
 }

@@ -2,6 +2,9 @@ package local;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.stream.Stream;
@@ -27,6 +30,7 @@ import aeonics.template.Factory;
 import aeonics.template.Parameter;
 import aeonics.util.StringUtils;
 import aeonics.util.Http;
+import aeonics.util.Json;
 import aeonics.util.Snapshotable.SnapshotMode;
 import aeonics.util.Tuples.Tuple;
 import uniqorn.Api;
@@ -44,6 +48,7 @@ public class ManagerEndpoints
 		_Role.register();
 		_Group.register();
 		_User.register();
+		_Metrics.register();
 	}
 	
 	// ========================================
@@ -710,6 +715,155 @@ public class ManagerEndpoints
 			})
 			.url(ROOT + "/user/{id}/key")
 			.method("PATCH")
+			;
+	}
+	
+	// ========================================
+	//
+	// ROLE
+	//
+	// ========================================
+	
+	private static class _Metrics
+	{
+		private static void register() { }
+		
+		private static final Endpoint.Rest.Type metricsClear = new Endpoint.Rest() { }
+			.template()
+			.summary("Clear metrics")
+			.description("This endpoint removes all metrics before a given date.")
+			.add(new Parameter("until")
+				.summary("Date")
+				.description("The date timestamp in milliseconds (exclusive). Hours and smaller units are ignored as if they were zero.")
+				.format(Parameter.Format.NUMBER)
+				.optional(false)
+				.max(20))
+			.create()
+			.<Rest.Type>cast()
+			.process(data ->
+			{
+				synchronized(_Metrics.class)
+				{
+					long from = data.asLong("date");
+					ZonedDateTime time = Instant.ofEpochMilli(from).atZone(ZoneOffset.UTC);
+					int year = time.getYear();
+					int month = time.getMonthValue();
+					int day = time.getDayOfMonth();
+					
+					Storage.Type s = Registry.of(Storage.class).get(Constants.LOCAL_STORAGE);
+					
+					Collection<String> years = s.tree(Manager.of(Config.class).get(Api.class, "metrics").asString() + "/");
+					for( String y : years )
+					{
+						if( !y.endsWith("/") || y.length() != 5 || !StringUtils.isInteger(y.substring(0, 4)) ) continue;
+						int sy = Integer.parseInt(y.substring(0, 4));
+						
+						if( sy < year )
+							s.remove(Manager.of(Config.class).get(Api.class, "metrics").asString() + "/" + y);
+						else if( sy == year )
+						{
+							Collection<String> months = s.tree(Manager.of(Config.class).get(Api.class, "metrics").asString() + "/" + y);
+							for( String m : months )
+							{
+								if( !m.endsWith("/") || m.length() != 3 || !StringUtils.isInteger(m.substring(0, 2)) ) continue;
+								int sm = Integer.parseInt(m.substring(0, 2));
+								
+								if( sm < month )
+									s.remove(Manager.of(Config.class).get(Api.class, "metrics").asString() + "/" + y + "/" + m);
+								else if( sm == month )
+								{
+									Collection<String> days = s.tree(Manager.of(Config.class).get(Api.class, "metrics").asString() + "/" + y + "/" + m);
+									for( String d : days )
+									{
+										if( !d.endsWith(".jz") || d.length() != 5 || !StringUtils.isInteger(d.substring(0, 2)) ) continue;
+										int sd = Integer.parseInt(d.substring(0, 2));
+										
+										if( sd < day )
+											s.remove(Manager.of(Config.class).get(Api.class, "metrics").asString() + "/" + y + "/" + m + "/" + d);
+									}
+								}
+							}
+						}
+					}
+					
+					return Data.map().put("success", true);
+				}
+			})
+			.url(ROOT + "/metrics")
+			.method("DELETE")
+			;
+			
+		private static final Endpoint.Rest.Type metricsFetch = new Endpoint.Rest() { }
+			.template()
+			.summary("Fetch metrics")
+			.description("This endpoint returns all metrics between two dates.")
+			.add(new Parameter("from")
+				.summary("From")
+				.description("The start date timestamp in milliseconds (inclusive). Hours and smaller units are ignored as if they were zero.")
+				.format(Parameter.Format.NUMBER)
+				.optional(false)
+				.max(20))
+			.add(new Parameter("to")
+				.summary("To")
+				.description("The end date timestamp in milliseconds (inclusive). Hours and smaller units are ignored as if they were zero.")
+				.format(Parameter.Format.NUMBER)
+				.optional(false)
+				.max(20))
+			.create()
+			.<Rest.Type>cast()
+			.process(data ->
+			{
+				synchronized(_Metrics.class)
+				{
+					long from = data.asLong("from");
+					ZonedDateTime time_from = Instant.ofEpochMilli(from).atZone(ZoneOffset.UTC);
+					int year_from = time_from.getYear();
+					int month_from = time_from.getMonthValue();
+					int day_from = time_from.getDayOfMonth();
+					
+					long to = data.asLong("to");
+					ZonedDateTime time_to = Instant.ofEpochMilli(to).atZone(ZoneOffset.UTC);
+					int year_to = time_to.getYear();
+					int month_to = time_to.getMonthValue();
+					int day_to = time_to.getDayOfMonth();
+					
+					if( from > to ) throw new HttpException(400, "Invalid date range");
+					if( (to - from) > 8640000000L ) throw new HttpException(400, "Date range too large. Max 100 days.");
+					
+					Storage.Type s = Registry.of(Storage.class).get(Constants.LOCAL_STORAGE);
+					Data metrics = Data.list();
+					
+					for( int y = year_from; y <= year_to; y++ )
+					{
+						int mf = y == year_from ? month_from : 1;
+						int mt = y == year_to ? month_to : 12;
+						for( int m = mf; m <= mt; m++ )
+						{
+							int df = y == year_from && m == month_from ? day_from : 1;
+							int dt = y == year_to && m == month_to ? day_to : 31;
+							for( int d = df; d <= dt; d++ )
+							{
+								String path = Manager.of(Config.class).get(Api.class, "metrics").asString() + "/" + 
+									String.format("%04d", y) + "/" + 
+									String.format("%02d", m) + "/" + 
+									String.format("%02d", d) + ".jz";
+								byte[] zip = s.get(path);
+								if( zip == null ) continue;
+								Data daily = Json.decode(StringUtils.decompress(zip));
+								for( Data x : daily )
+								{
+									if( x.asLong("_from") >= from && x.asLong("_from") <= to )
+										metrics.add(x);
+								}
+							}
+						}
+					}
+					
+					return metrics;
+				}
+			})
+			.url(ROOT + "/metrics")
+			.method("GET")
 			;
 	}
 }
