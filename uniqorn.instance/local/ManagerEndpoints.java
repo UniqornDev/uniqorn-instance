@@ -1,5 +1,8 @@
 package local;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -8,6 +11,9 @@ import java.time.ZonedDateTime;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.stream.Stream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+import java.util.zip.ZipOutputStream;
 
 import aeonics.Boot;
 import aeonics.data.Data;
@@ -49,6 +55,7 @@ public class ManagerEndpoints
 		_Group.register();
 		_User.register();
 		_Metrics.register();
+		_Logs.register();
 	}
 	
 	// ========================================
@@ -708,7 +715,7 @@ public class ManagerEndpoints
 					if( user == null || user.internal() || !user.hasRole(Constants.ROLE_CONSUMER) ) throw new HttpException(404, "Unknown user");
 					
 					Manager.of(Security.class).clearTokens(user);
-					Token token = Manager.of(Security.class).generateToken(user, -1, true, "http", "topic");
+					Token token = Manager.of(Security.class).generateToken(user, -1, true, "http");
 					
 					return Data.map().put("token", token.value());
 				}
@@ -720,7 +727,7 @@ public class ManagerEndpoints
 	
 	// ========================================
 	//
-	// ROLE
+	// METRICS
 	//
 	// ========================================
 	
@@ -740,11 +747,14 @@ public class ManagerEndpoints
 				.max(20))
 			.create()
 			.<Rest.Type>cast()
-			.process(data ->
+			.process((data, user) ->
 			{
+				if( Manager.of(Config.class).get(Api.class, "plan").asString().equals(Constants.PLAN_TRIAL) )
+					throw new HttpException(429, "Not available in current plan");
+				
 				synchronized(_Metrics.class)
 				{
-					long from = data.asLong("date");
+					long from = data.asLong("until");
 					ZonedDateTime time = Instant.ofEpochMilli(from).atZone(ZoneOffset.UTC);
 					int year = time.getYear();
 					int month = time.getMonthValue();
@@ -785,6 +795,7 @@ public class ManagerEndpoints
 							}
 						}
 					}
+					Manager.of(Logger.class).info(Api.class, "Metrics cleared by " + user.login());
 					
 					return Data.map().put("success", true);
 				}
@@ -792,11 +803,11 @@ public class ManagerEndpoints
 			.url(ROOT + "/metrics")
 			.method("DELETE")
 			;
-			
-		private static final Endpoint.Rest.Type metricsFetch = new Endpoint.Rest() { }
+		
+		private static final Endpoint.Rest.Type metricsDownload = new Endpoint.Rest() { }
 			.template()
-			.summary("Fetch metrics")
-			.description("This endpoint returns all metrics between two dates.")
+			.summary("Download metrics")
+			.description("This endpoint returns a zip file of metrics between two dates.")
 			.add(new Parameter("from")
 				.summary("From")
 				.description("The start date timestamp in milliseconds (inclusive). Hours and smaller units are ignored as if they were zero.")
@@ -813,6 +824,90 @@ public class ManagerEndpoints
 			.<Rest.Type>cast()
 			.process(data ->
 			{
+				if( Manager.of(Config.class).get(Api.class, "plan").asString().equals(Constants.PLAN_TRIAL) )
+					throw new HttpException(429, "Not available in current plan");
+				
+				synchronized(_Metrics.class)
+				{
+					long from = data.asLong("from");
+					ZonedDateTime time_from = Instant.ofEpochMilli(from).atZone(ZoneOffset.UTC);
+					int year_from = time_from.getYear();
+					int month_from = time_from.getMonthValue();
+					int day_from = time_from.getDayOfMonth();
+					
+					long to = data.asLong("to");
+					ZonedDateTime time_to = Instant.ofEpochMilli(to).atZone(ZoneOffset.UTC);
+					int year_to = time_to.getYear();
+					int month_to = time_to.getMonthValue();
+					int day_to = time_to.getDayOfMonth();
+					
+					if( from > to ) throw new HttpException(400, "Invalid date range");
+					
+					Storage.Type s = Registry.of(Storage.class).get(Constants.LOCAL_STORAGE);
+					
+					ByteArrayOutputStream file = new ByteArrayOutputStream();
+					try( ZipOutputStream zip = new ZipOutputStream(file) )
+					{
+						for( int y = year_from; y <= year_to; y++ )
+						{
+							int mf = y == year_from ? month_from : 1;
+							int mt = y == year_to ? month_to : 12;
+							for( int m = mf; m <= mt; m++ )
+							{
+								int df = y == year_from && m == month_from ? day_from : 1;
+								int dt = y == year_to && m == month_to ? day_to : 31;
+								for( int d = df; d <= dt; d++ )
+								{
+									String path = Manager.of(Config.class).get(Api.class, "metrics").asString() + "/" + 
+										String.format("%04d", y) + "/" + 
+										String.format("%02d", m) + "/" + 
+										String.format("%02d", d) + ".jz";
+									byte[] raw = s.get(path);
+									if( raw == null ) continue;
+									
+									zip.putNextEntry(new ZipEntry(String.format("%04d", y)+"-"+String.format("%02d", m)+"-"+String.format("%02d", d)+".json"));
+									zip.write(StringUtils.decompress(raw).getBytes(StandardCharsets.UTF_8));
+								}
+							}
+						}
+						zip.finish();
+						
+						return Data.map()
+							.put("isHttpResponse", true)
+							.put("code", 200)
+							.put("body", new String(file.toByteArray(), StandardCharsets.ISO_8859_1))
+							.put("mime", "application/zip")
+							.put("headers", Data.map().put("Content-Disposition", "attachment; filename=\"metrics.zip\""));
+					}
+				}
+			})
+			.url(ROOT + "/metrics/download")
+			.method("GET")
+			;
+		
+		private static final Endpoint.Rest.Type metricsFetch = new Endpoint.Rest() { }
+			.template()
+			.summary("Fetch metrics")
+			.description("This endpoint returns all metrics between two dates.")
+			.add(new Parameter("from")
+				.summary("From")
+				.description("The start date timestamp in milliseconds (inclusive).")
+				.format(Parameter.Format.NUMBER)
+				.optional(false)
+				.max(20))
+			.add(new Parameter("to")
+				.summary("To")
+				.description("The end date timestamp in milliseconds (inclusive).")
+				.format(Parameter.Format.NUMBER)
+				.optional(false)
+				.max(20))
+			.create()
+			.<Rest.Type>cast()
+			.process(data ->
+			{
+				if( Manager.of(Config.class).get(Api.class, "plan").asString().equals(Constants.PLAN_TRIAL) )
+					throw new HttpException(429, "Not available in current plan");
+				
 				synchronized(_Metrics.class)
 				{
 					long from = data.asLong("from");
@@ -863,6 +958,149 @@ public class ManagerEndpoints
 				}
 			})
 			.url(ROOT + "/metrics")
+			.method("GET")
+			;
+	}
+
+	// ========================================
+	//
+	// LOGS
+	//
+	// ========================================
+	
+	private static class _Logs
+	{
+		private static void register() { }
+		
+		private static final Endpoint.Rest.Type logsClear = new Endpoint.Rest() { }
+			.template()
+			.summary("Clear logs")
+			.description("This endpoint removes all logs before a given date.")
+			.add(new Parameter("until")
+				.summary("Date")
+				.description("The date timestamp in milliseconds (exclusive). Hours and smaller units are ignored as if they were zero.")
+				.format(Parameter.Format.NUMBER)
+				.optional(false)
+				.max(20))
+			.create()
+			.<Rest.Type>cast()
+			.process((data, user) ->
+			{
+				if( Manager.of(Config.class).get(Api.class, "plan").asString().equals(Constants.PLAN_TRIAL) )
+					throw new HttpException(429, "Not available in current plan");
+				
+				synchronized(_Logs.class)
+				{
+					long from = data.asLong("until");
+					ZonedDateTime time = Instant.ofEpochMilli(from).atZone(ZoneOffset.UTC);
+					String ref = String.format("%04d", time.getYear()) + "-" + 
+						String.format("%02d", time.getMonthValue()) + "-" + 
+						String.format("%02d", time.getDayOfMonth());
+					
+					Storage.Type s = Registry.of(Storage.class).get(Constants.LOCAL_STORAGE);
+					
+					Collection<String> files = s.tree(Manager.of(Config.class).get(Api.class, "logs").asString() + "/");
+					for( String file : files )
+					{
+						if( file.endsWith("/") ) continue;
+						if( ref.compareTo(file.substring(0, file.indexOf("."))) >= 0 )
+						{
+							if( file.endsWith(".log") )
+								s.put(Manager.of(Config.class).get(Api.class, "logs").asString() + "/" + file, "");
+							else
+								s.remove(Manager.of(Config.class).get(Api.class, "logs").asString() + "/" + file);
+						}
+					}
+					Manager.of(Logger.class).info(Api.class, "Logs cleared by " + user.login());
+					
+					return Data.map().put("success", true);
+				}
+			})
+			.url(ROOT + "/logs")
+			.method("DELETE")
+			;
+		
+		private static final Endpoint.Rest.Type logsDownload = new Endpoint.Rest() { }
+			.template()
+			.summary("Download logs")
+			.description("This endpoint returns a zip file of logs between two dates.")
+			.add(new Parameter("from")
+				.summary("From")
+				.description("The start date timestamp in milliseconds (inclusive). Hours and smaller units are ignored as if they were zero.")
+				.format(Parameter.Format.NUMBER)
+				.optional(false)
+				.max(20))
+			.add(new Parameter("to")
+				.summary("To")
+				.description("The end date timestamp in milliseconds (inclusive). Hours and smaller units are ignored as if they were zero.")
+				.format(Parameter.Format.NUMBER)
+				.optional(false)
+				.max(20))
+			.create()
+			.<Rest.Type>cast()
+			.process(data ->
+			{
+				if( Manager.of(Config.class).get(Api.class, "plan").asString().equals(Constants.PLAN_TRIAL) )
+					throw new HttpException(429, "Not available in current plan");
+				
+				synchronized(_Logs.class)
+				{
+					long from = data.asLong("from");
+					ZonedDateTime time_from = Instant.ofEpochMilli(from).atZone(ZoneOffset.UTC);
+					String ref_from = String.format("%04d", time_from.getYear()) + "-" + 
+						String.format("%02d", time_from.getMonthValue()) + "-" + 
+						String.format("%02d", time_from.getDayOfMonth());
+					
+					long to = data.asLong("to");
+					ZonedDateTime time_to = Instant.ofEpochMilli(to).atZone(ZoneOffset.UTC);
+					String ref_to = String.format("%04d", time_to.getYear()) + "-" + 
+						String.format("%02d", time_to.getMonthValue()) + "-" + 
+						String.format("%02d", time_to.getDayOfMonth());
+					
+					if( from > to ) throw new HttpException(400, "Invalid date range");
+					
+					Storage.Type s = Registry.of(Storage.class).get(Constants.LOCAL_STORAGE);
+					
+					ByteArrayOutputStream file = new ByteArrayOutputStream();
+					try( ZipOutputStream zip = new ZipOutputStream(file) )
+					{
+						Collection<String> files = s.tree(Manager.of(Config.class).get(Api.class, "logs").asString() + "/");
+						for( String f : files )
+						{
+							if( f.endsWith("/") ) continue;
+							int dot = f.indexOf(".");
+							if( dot <= 0 ) continue;
+							String date = f.substring(0, dot);
+							if( ref_from.compareTo(date) > 0 ) continue;
+							if( ref_to.compareTo(date) < 0 ) continue;
+							
+							if( f.endsWith(".log") )
+							{
+								zip.putNextEntry(new ZipEntry(f));
+								zip.write(s.get(Manager.of(Config.class).get(Api.class, "logs").asString() + "/" + f));
+							}
+							else if( f.endsWith(".zip") )
+							{
+								try (ZipInputStream zin = new ZipInputStream(new ByteArrayInputStream(s.get(Manager.of(Config.class).get(Api.class, "logs").asString() + "/" + f))))
+								{
+									ZipEntry e = zin.getNextEntry();
+									zip.putNextEntry(new ZipEntry(date + ".log"));
+									zin.transferTo(zip);
+								}
+							}
+						}
+						zip.finish();
+						
+						return Data.map()
+							.put("isHttpResponse", true)
+							.put("code", 200)
+							.put("body", new String(file.toByteArray(), StandardCharsets.ISO_8859_1))
+							.put("mime", "application/zip")
+							.put("headers", Data.map().put("Content-Disposition", "attachment; filename=\"logs.zip\""));
+					}
+				}
+			})
+			.url(ROOT + "/logs/download")
 			.method("GET")
 			;
 	}

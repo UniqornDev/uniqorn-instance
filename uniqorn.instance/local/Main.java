@@ -1,9 +1,18 @@
 package local;
 
+import java.io.BufferedWriter;
+import java.io.ByteArrayOutputStream;
+import java.io.FileWriter;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.Collection;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 import aeonics.Plugin;
 import aeonics.data.Data;
@@ -22,6 +31,7 @@ import aeonics.template.Factory;
 import aeonics.template.Parameter;
 import aeonics.util.Json;
 import aeonics.util.StringUtils;
+import aeonics.util.Tuples.Tuple;
 import aeonics.util.Snapshotable.SnapshotMode;
 import uniqorn.Api;
 import uniqorn.Endpoint;
@@ -39,6 +49,7 @@ public class Main extends Plugin
 		Lifecycle.on(Phase.CONFIG, this::onConfig);
 		Lifecycle.on(Phase.RUN, this::onRun);
 		Lifecycle.after(Phase.RUN, this::setupMetrics);
+		Lifecycle.after(Phase.RUN, this::setupLogs);
 		Lifecycle.after(Phase.RUN, this::recompile);
 	}
 	
@@ -152,6 +163,11 @@ public class Main extends Plugin
 			.description("Root path of the metrics folder in the storage.")
 			.format(Parameter.Format.TEXT)
 			.defaultValue("metrics"));
+		config.declare(Api.class, new Parameter("logs")
+			.summary("Logs directory")
+			.description("Root path of the logs folder in the storage.")
+			.format(Parameter.Format.TEXT)
+			.defaultValue("logs"));
 	}
 	
 	private void onConfig()
@@ -265,6 +281,9 @@ public class Main extends Plugin
 	
 	private void setupMetrics()
 	{
+		if( Manager.of(Config.class).get(Api.class, "plan").asString().equals(Constants.PLAN_TRIAL) )
+			return;
+		
 		Step.Type previous = Registry.of(Step.class).get("10000000-2000000000000000"); // default monitor scheduled task
 		if( previous == null )
 		{
@@ -316,6 +335,127 @@ public class Main extends Plugin
 				}
 			});
 		previous.link("metrics", d, "data");
+		
+		Manager.of(Config.class).set(Monitor.class, "enabled", true);
+	}
+	
+	private void setupLogs()
+	{
+		if( Manager.of(Config.class).get(Api.class, "plan").asString().equals(Constants.PLAN_TRIAL) )
+			return;
+		
+		Step.Type previous = Registry.of(Step.class).get("10000000-1500000000000000"); // default logger origin
+		if( previous == null )
+		{
+			Manager.of(Logger.class).warning(Api.class, "Logger origin is not available");
+			return;
+		}
+		
+		Tuple<String, BufferedWriter> output = Tuple.of(null, null);
+		Destination.Type logToFile = new Destination() { }
+			.template()
+			.summary("Log to file")
+			.<Destination.Template>cast()
+			.input(new Channel("data").summary("Data"))
+			.create()
+			.internal(true)
+			.snapshotMode(SnapshotMode.NONE)
+			.<Destination.Type>cast()
+			.processor((message, input) ->
+			{
+				try
+				{
+					if( message == null || !message.content().asString("type").equals(Api.class.getName()) )
+						return;
+					
+					ZonedDateTime now = Instant.ofEpochMilli(System.currentTimeMillis()).atZone(ZoneOffset.UTC);
+					String name = String.format("%04d", now.getYear()) + "-" + 
+							String.format("%02d", now.getMonthValue()) + "-" + 
+							String.format("%02d", now.getDayOfMonth()) + ".log";
+					
+					synchronized(output)
+					{	
+						if( output.a == null || !output.a.equals(name) || output.b == null )
+						{
+							Files.createDirectories(
+								Path.of(Manager.of(Config.class).get(Api.class, "storage").asString(),
+								Manager.of(Config.class).get(Api.class, "logs").asString())
+								);
+							if( output.b != null ) output.b.close();
+							output.b = new BufferedWriter(new FileWriter(
+								Manager.of(Config.class).get(Api.class, "storage").asString() + "/" + 
+								Manager.of(Config.class).get(Api.class, "logs").asString() + "/" +
+								name, true
+								));
+							output.a = name;
+						}
+						
+						try
+						{
+							output.b.write(message.content().toString());
+							output.b.newLine();
+							output.b.flush();
+						}
+						catch(IOException e)
+						{
+							// retry once
+							Files.createDirectories(
+								Path.of(Manager.of(Config.class).get(Api.class, "storage").asString(),
+								Manager.of(Config.class).get(Api.class, "logs").asString())
+								);
+							output.b = new BufferedWriter(new FileWriter(
+								Manager.of(Config.class).get(Api.class, "storage").asString() + "/" + 
+								Manager.of(Config.class).get(Api.class, "logs").asString() + "/" +
+								name, true
+								));
+							output.b.write(message.content().toString());
+							output.b.newLine();
+						}
+					}
+				}
+				catch(Exception e)
+				{
+					e.printStackTrace();
+				}
+			});
+		
+		previous.link("data", logToFile, "data");
+		
+		Manager.of(Scheduler.class).every((now) -> 
+		{
+			try
+			{
+				synchronized(output)
+				{
+					// rotate logs
+					Storage.Type s = Registry.of(Storage.class).get(Constants.LOCAL_STORAGE);
+					Collection<String> files = s.tree(Manager.of(Config.class).get(Api.class, "logs").asString() + "/");
+					for( String file : files )
+					{
+						String zname = StringUtils.substring(file, 0, -4) + ".zip";
+						if( file.endsWith(".log") && !s.containsEntry(zname) )
+						{
+							if( output.b != null ) { output.b.close(); output.b = null; }
+							
+							ByteArrayOutputStream out = new ByteArrayOutputStream();
+							try( ZipOutputStream zip = new ZipOutputStream(out) )
+							{
+								zip.putNextEntry(new ZipEntry(file));
+								zip.write(s.get(Manager.of(Config.class).get(Api.class, "logs").asString() + "/" + file));
+								zip.finish();
+							}
+							s.put(zname, out.toByteArray());
+							s.remove(Manager.of(Config.class).get(Api.class, "logs").asString() + "/" + file);
+						}
+					}
+				}
+				Manager.of(Logger.class).info(Api.class, "Logs rotated");
+			}
+			catch(Exception e)
+			{
+				e.printStackTrace();
+			}
+		}, 1, ChronoUnit.DAYS, ZonedDateTime.now().truncatedTo(ChronoUnit.DAYS));
 		
 		Manager.of(Config.class).set(Monitor.class, "enabled", true);
 	}
