@@ -300,7 +300,7 @@ var x = new Promise((ok, nok) =>
 				
 				Modal.prompt(
 					Node.h2(Translator.get('me.token.create')), 
-					Node.form([
+					Node.form({className: 'labeled'}, [
 						Node.label(Translator.get('me.token.scope')),
 						Node.select({name: 'scope'}, [
 							Node.option({value: 'git'}, "git"),

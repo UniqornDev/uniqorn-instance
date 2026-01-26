@@ -47,10 +47,7 @@ var x = new Promise((ok, nok) =>
 							Node.span(Translator.get('troubleshoot.download'))]) : null,
 						ae.userlevel == 'manager' ? Node.button({className: 'raised', click: (e) => { e.preventDefault(); self.clearLogs(); }}, [
 							Node.span({className: 'icon'}, 'delete_forever'), 
-							Node.span(Translator.get('troubleshoot.delete'))]) : null,
-						ae.userlevel == 'manager' ? Node.button({className: 'raised', click: (e) => { e.preventDefault(); self.reboot(); }}, [
-							Node.span({className: 'icon'}, 'power_settings_new'), 
-							Node.span(Translator.get('troubleshoot.reboot'))]) : null
+							Node.span(Translator.get('troubleshoot.delete'))]) : null
 					]),
 					Node.section(
 					[
@@ -266,49 +263,6 @@ var x = new Promise((ok, nok) =>
 				]), ol.firstChild);
 				
 				Prism.highlightElement(code.firstChild);
-			},
-			
-			reboot: function()
-			{
-				var self = this;
-				var m = Modal.custom([
-					Node.p(Translator.get('troubleshoot.reboot.confirm')), 
-					Node.input({name: 'mfa', type: 'text', placeholder: Translator.get('troubleshoot.mfa')}),
-					Node.div({className: 'action'},
-					[
-						Node.button({click: function(e)
-						{
-							e.preventDefault();
-							let mfa = m.dom.querySelector('input').value;
-							if( !mfa )
-							{
-								m.ok();
-								Notify.error(Translator.get('troubleshoot.reboot.abort'));
-								return;
-							}
-							
-							document.body.classList.add('wait');
-							Ajax.get('/api/manager/reboot', {data: {mfa: mfa}}).then(() =>
-							{
-								var i = setInterval(() =>
-								{
-									Ajax.get('/api/ping').then((result) =>
-									{
-										location.reload(true);
-									}, () => {});
-								}, 2000);
-							}, (error) =>
-							{
-								document.body.classList.remove('wait');
-								if( error.response && error.response.error && error.response.error.message )
-									Notify.error(ae.safeHtml(error.response.error.message));
-								else
-									Notify.error(Translator.get('troubleshoot.reboot.error'));
-							});
-						}}, Translator.get('troubleshoot.reboot')),
-						Node.button({click: function(e) { e.preventDefault(); m.ok(); }}, Translator.get('cancel')),
-					])
-				], true);
 			},
 			
 			clearLogs: function()

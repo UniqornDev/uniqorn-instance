@@ -3,4 +3,4 @@
 
 .page.me .detail .icon { font-size: 1rem; display: inline-block; margin: 0 0.2rem; vertical-align: sub; cursor: pointer; color: var(--blue); }
 .page.me .detail .icon:hover { color: var(--pink); }
-.modal form { display: grid; grid-template-columns: auto 1fr; gap: 0 1rem; align-items: center; }
+.modal form.labeled { display: grid; grid-template-columns: auto 1fr; gap: 0 1rem; align-items: center; }

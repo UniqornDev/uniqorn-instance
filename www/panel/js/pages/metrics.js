@@ -526,7 +526,7 @@ var x = new Promise((ok, nok) =>
 				
 				data.forEach(slot =>
 				{
-					if( slot._from < self._from || slot._from > self._to ) return;
+					if( slot._from < self._from || slot._from > self._to || !slot[name] ) return;
 					Object.entries(slot[name]).forEach(([e, d]) =>
 					{
 						if( filter1 && e != filter1 ) return;

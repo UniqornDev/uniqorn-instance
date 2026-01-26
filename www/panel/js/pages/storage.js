@@ -159,18 +159,7 @@ var x = new Promise((ok, nok) =>
 				
 				var m = Modal.custom([
 					Node.h2(ae.safeHtml(storage.name)),
-					Node.div(Node.div({className: 'detail'}, [
-						Node.p([
-							Node.span({className: 'title'}, Translator.get('storage.file.type')),
-							Node.span({className: 'value'}, 
-								storage.type == 'uniqorn.storage.file' ? "Filesystem" : 
-								storage.type)
-						]),
-						Node.p([
-							Node.span({className: 'title'}, Translator.get('storage.file.path')),
-							Node.span({className: 'text'}, ae.safeHtml(storage.parameters.root))
-						])
-					])),
+					Node.div(Node.div({className: 'detail'}, self.showStorage_params(storage))),
 					Node.div({className: 'action'},
 					[
 						Node.button({click: function(e)
@@ -231,6 +220,51 @@ var x = new Promise((ok, nok) =>
 				], true);
 			},
 			
+			showStorage_params: function(storage)
+			{
+				if( storage.type == 'uniqorn.storage.file' )
+				{
+					return [
+						Node.p([
+							Node.span({className: 'title'}, Translator.get('storage.file.type')),
+							Node.span({className: 'value'}, "Filesystem")
+						]),
+						Node.p([
+							Node.span({className: 'title'}, Translator.get('storage.file.path')),
+							Node.span({className: 'text'}, ae.safeHtml(storage.parameters.root.replace(/^\/?storage\//i, '')))
+						])
+					];
+				}
+				
+				if( storage.type == 'uniqorn.storage.aws' )
+				{
+					return [
+						Node.p([
+							Node.span({className: 'title'}, Translator.get('storage.file.type')),
+							Node.span({className: 'value'}, "Amazon S3")
+						]),
+						Node.p([
+							Node.span({className: 'title'}, Translator.get('storage.aws.region')),
+							Node.span({className: 'text'}, ae.safeHtml(storage.parameters.region))
+						]),
+						Node.p([
+							Node.span({className: 'title'}, Translator.get('storage.aws.bucket')),
+							Node.span({className: 'text'}, ae.safeHtml(storage.parameters.bucket))
+						]),
+						Node.p([
+							Node.span({className: 'title'}, Translator.get('storage.aws.key')),
+							Node.span({className: 'text'}, ae.safeHtml(storage.parameters.key))
+						]),
+						Node.p([
+							Node.span({className: 'title'}, Translator.get('storage.aws.secret')),
+							Node.span({className: 'text'}, "**********")
+						])
+					];
+				}
+				
+				return [];
+			},
+			
 			addStorage: function()
 			{
 				var self = this;
@@ -249,11 +283,10 @@ var x = new Promise((ok, nok) =>
 								Node.append(d, self.addStorage_params(this.value));
 							}}, [
 								Node.option({value: 'file'}, "Filesystem"),
-								Node.option({value: 'google'}, "Google Drive"),
-								Node.option({value: 'dropbox'}, "Dropbox"),
+								//Node.option({value: 'google'}, "Google Drive"),
+								//Node.option({value: 'dropbox'}, "Dropbox"),
 								Node.option({value: 'aws'}, "Amazon S3"),
-								Node.option({value: 'onedrive'}, "One Drive")
-								// TODO : support other object storages
+								//Node.option({value: 'onedrive'}, "One Drive")
 							])
 						]),
 						Node.div(self.addStorage_params('file'))
@@ -267,7 +300,7 @@ var x = new Promise((ok, nok) =>
 													
 						let params = {}
 						form.querySelectorAll("div input").forEach(i => params[i.name] = i.value);
-							
+						
 						m.dom.classList.add('wait');
 						Ajax.post('/api/contributor/storage', {data: {
 							name: form.elements.name.value, 
@@ -357,31 +390,7 @@ var x = new Promise((ok, nok) =>
 				
 				var m = Modal.custom([
 					Node.h2(ae.safeHtml(db.name)),
-					Node.div(Node.div({className: 'detail'}, [
-						Node.p([
-							Node.span({className: 'title'}, Translator.get('storage.database.type')),
-							Node.span({className: 'value'}, 
-								db.parameters.driver == 'org.mariadb.jdbc.Driver' ? "Mariadb / Mysql" : 
-								db.parameters.driver == 'org.postgresql.Driver' ? "Postgresql" : 
-								db.parameters.driver)
-						]),
-						Node.p([
-							Node.span({className: 'title'}, Translator.get('storage.database.host')+" / "+Translator.get('storage.database.port')),
-							Node.span({className: 'text'}, ae.safeHtml(db.parameters.host + ":" + db.parameters.port))
-						]),
-						Node.p([
-							Node.span({className: 'title'}, Translator.get('storage.database.database')),
-							Node.span({className: 'text'}, ae.safeHtml(db.parameters.database))
-						]),
-						Node.p([
-							Node.span({className: 'title'}, Translator.get('storage.database.username')),
-							Node.span({className: 'text'}, ae.safeHtml(db.parameters.username))
-						]),
-						Node.p([
-							Node.span({className: 'title'}, Translator.get('storage.database.ssl')),
-							Node.span({className: 'text'}, !db.parameters.hasOwnProperty('ssl') || !!db.parameters.ssl ? Translator.get('yes') : Translator.get('no'))
-						])
-					])),
+					Node.div(Node.div({className: 'detail'}, self.showDatabase_params(db))),
 					Node.div({className: 'action'},
 					[
 						Node.button({click: function(e)
@@ -442,6 +451,62 @@ var x = new Promise((ok, nok) =>
 				], true);
 			},
 			
+			showDatabase_params: function(db)
+			{
+				if( db.type == 'uniqorn.database.sqlite' )
+				{
+					return [
+						Node.p([
+							Node.span({className: 'title'}, Translator.get('storage.database.type')),
+							Node.span({className: 'value'}, "SqLite")
+						]),
+						Node.p([
+							Node.span({className: 'title'}, Translator.get('storage.database.path')),
+							Node.span({className: 'text'}, ae.safeHtml(db.parameters.path.replace(/^\/?storage\//i, '')))
+						])
+					];
+				}
+				
+				if( db.type == 'uniqorn.database.mariadb' || db.type == 'uniqorn.database.pgsql' )
+				{
+					return [
+						Node.p([
+							Node.span({className: 'title'}, Translator.get('storage.database.type')),
+							Node.span({className: 'value'}, 
+								db.parameters.driver == 'org.mariadb.jdbc.Driver' ? "Mariadb / Mysql" : 
+								db.parameters.driver == 'org.postgresql.Driver' ? "Postgresql" : 
+								db.parameters.driver)
+						]),
+						Node.p([
+							Node.span({className: 'title'}, Translator.get('storage.database.host')),
+							Node.span({className: 'text'}, ae.safeHtml(db.parameters.host))
+						]),
+						Node.p([
+							Node.span({className: 'title'}, Translator.get('storage.database.port')),
+							Node.span({className: 'text'}, ae.safeHtml(db.parameters.port))
+						]),
+						Node.p([
+							Node.span({className: 'title'}, Translator.get('storage.database.database')),
+							Node.span({className: 'text'}, ae.safeHtml(db.parameters.database))
+						]),
+						Node.p([
+							Node.span({className: 'title'}, Translator.get('storage.database.username')),
+							Node.span({className: 'text'}, ae.safeHtml(db.parameters.username))
+						]),
+						Node.p([
+							Node.span({className: 'title'}, Translator.get('storage.database.password')),
+							Node.span({className: 'text'}, "**********")
+						]),
+						Node.p([
+							Node.span({className: 'title'}, Translator.get('storage.database.ssl')),
+							Node.span({className: 'text'}, !db.parameters.hasOwnProperty('ssl') || !!db.parameters.ssl ? Translator.get('yes') : Translator.get('no'))
+						])
+					];
+				}
+				
+				return [];
+			},
+			
 			addDatabase: function()
 			{
 				var self = this;
@@ -454,13 +519,68 @@ var x = new Promise((ok, nok) =>
 						]),
 						Node.fieldset([
 							Node.label(Translator.get('storage.database.type')),
-							Node.select({name: 'type'}, [
+							Node.select({name: 'type', change: function() {
+								var d = this.parentNode.nextSibling;
+								while(d.firstChild) d.firstChild.remove();
+								Node.append(d, self.addDatabase_params(this.value));
+							}}, [
 								Node.option({value: 'mariadb'}, "Mariadb / Mysql"),
 								Node.option({value: 'pgsql'}, "Postgresql"),
-								Node.option({value: 'sqlserver'}, "SQLServer"),
-								Node.option({value: 'oracle'}, "Oracle")
+								Node.option({value: 'sqlite'}, "SqLite")
 							])
 						]),
+						Node.div(self.addDatabase_params('mariadb'))
+					]),
+					Node.button({click: function(e) { e.preventDefault(); m.ok(); }}, Translator.get('cancel')),
+					Node.button({click: function(e)
+					{
+						e.preventDefault();
+						
+						var form = this.previousSibling.previousSibling;
+						
+						let params = {}
+						form.querySelectorAll("div input").forEach(i => 
+						{
+							if( i.type == 'checkbox' ) params[i.name] = i.checked;
+							else params[i.name] = i.value
+						});
+						
+						m.dom.classList.add('wait');
+						Ajax.post('/api/contributor/database', {data: {
+							name: form.elements.name.value, 
+							type: form.elements.type.value,
+							parameters: JSON.stringify(params)
+							}}).then(() =>
+						{
+							m.ok();
+							Notify.success(Translator.get('storage.database.add.success'));
+							self.init();
+						}, (error) =>
+						{	
+							m.dom.classList.remove('wait');
+							if( error.response && error.response.error && error.response.error.message )
+								Modal.alert(ae.safeHtml(error.response.error.message));
+							else
+								Notify.error(Translator.get('storage.database.add.error'));
+						});
+					}}, Translator.get('create')),
+				], true);
+				m.dom.classList.add('promptable');
+			},
+			
+			addDatabase_params: function(type)
+			{
+				if( type == 'sqlite' )
+				{
+					return Node.fieldset([
+						Node.label(Translator.get('storage.database.path')),
+						Node.input({type: 'text', name: 'path', placeholder: Translator.get('storage.database.path')})
+					]);
+				}
+				
+				if( type == 'mariadb' || type == 'pgsql' )
+				{
+					return [
 						Node.fieldset([
 							Node.label(Translator.get('storage.database.host')),
 							Node.input({type: 'text', name: 'host', placeholder: Translator.get('storage.database.host')})
@@ -485,53 +605,10 @@ var x = new Promise((ok, nok) =>
 							Node.label(Translator.get('storage.database.ssl')),
 							Node.input({type: 'checkbox', name: 'ssl', placeholder: Translator.get('storage.database.ssl')})
 						])
-					]),
-					Node.button({click: function(e) { e.preventDefault(); m.ok(); }}, Translator.get('cancel')),
-					Node.button({click: function(e)
-					{
-						e.preventDefault();
-						
-						var form = this.previousSibling.previousSibling;
-						if( !form.elements.host.value 
-							|| !form.elements.port.value 
-							|| !form.elements.username.value 
-							|| !form.elements.password.value 
-							|| !form.elements.database.value )
-							{
-								Notify.warning(Translator.get('storage.database.empty'));
-								return;
-							}
-							
-						let params = {
-							host: form.elements.host.value,
-							port: form.elements.port.value,
-							database: form.elements.database.value,
-							username: form.elements.username.value,
-							password: form.elements.password.value,
-							ssl: form.elements.ssl.checked,
-						};
-							
-						m.dom.classList.add('wait');
-						Ajax.post('/api/contributor/database', {data: {
-							name: form.elements.name.value, 
-							type: form.elements.type.value,
-							parameters: JSON.stringify(params)
-							}}).then(() =>
-						{
-							m.ok();
-							Notify.success(Translator.get('storage.database.add.success'));
-							self.init();
-						}, (error) =>
-						{	
-							m.dom.classList.remove('wait');
-							if( error.response && error.response.error && error.response.error.message )
-								Modal.alert(ae.safeHtml(error.response.error.message));
-							else
-								Notify.error(Translator.get('storage.database.add.error'));
-						});
-					}}, Translator.get('create')),
-				], true);
-				m.dom.classList.add('promptable');
+					];
+				}
+				
+				return [];
 			},
 			
 			codeDatabase: function()
