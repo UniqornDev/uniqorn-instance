@@ -16,6 +16,7 @@ import java.util.zip.ZipOutputStream;
 
 import aeonics.Plugin;
 import aeonics.data.Data;
+import aeonics.entity.Database;
 import aeonics.entity.Registry;
 import aeonics.entity.Step;
 import aeonics.entity.Storage;
@@ -65,11 +66,6 @@ public class Main extends Plugin
 			.description("The internal instance id.")
 			.format(Parameter.Format.TEXT)
 			.defaultValue(""));
-		config.declare(Api.class, new Parameter("key")
-			.summary("Instance key")
-			.description("The internal instance key.")
-			.format(Parameter.Format.TEXT)
-			.defaultValue(""));
 		config.declare(Api.class, new Parameter("workspaces")
 			.summary("Maximum number of workspaces")
 			.description("The maximum number of workspaces allowed in this instance.")
@@ -78,11 +74,6 @@ public class Main extends Plugin
 		config.declare(Api.class, new Parameter("endpoints")
 			.summary("Maximum number of endpoints")
 			.description("The maximum number of endpoints allowed in this instance.")
-			.format(Parameter.Format.NUMBER)
-			.defaultValue(0));
-		config.declare(Api.class, new Parameter("versions")
-			.summary("Maximum number of versions")
-			.description("The maximum number of versions allowed for each API.")
 			.format(Parameter.Format.NUMBER)
 			.defaultValue(0));
 		config.declare(Api.class, new Parameter("consumers")
@@ -118,7 +109,13 @@ public class Main extends Plugin
 			.defaultValue("/upi"));
 		config.declare(Api.class, new Parameter("storage")
 			.summary("Local storage path")
-			.description("The full path to the default local storage location.")
+			.description("The path to the default local storage location, relative to the root storage.")
+			.format(Parameter.Format.TEXT)
+			.rule(Parameter.Rule.PATH)
+			.defaultValue("storage"));
+		config.declare(Api.class, new Parameter("rootstorage")
+			.summary("Internal root storage path")
+			.description("The full path to the root local storage location.")
 			.format(Parameter.Format.TEXT)
 			.rule(Parameter.Rule.PATH)
 			.defaultValue("storage"));
@@ -152,7 +149,7 @@ public class Main extends Plugin
 			.summary("Git storage")
 			.description("ID of the storage to use as backend for GIT operations.")
 			.format(Parameter.Format.TEXT)
-			.defaultValue(Constants.LOCAL_STORAGE));
+			.defaultValue(Constants.ROOT_STORAGE));
 		config.declare(Git.class, new Parameter("root")
 			.summary("Git root")
 			.description("Root path of the git repository in the storage.")
@@ -160,14 +157,19 @@ public class Main extends Plugin
 			.defaultValue("git"));
 		config.declare(Api.class, new Parameter("metrics")
 			.summary("Metrics directory")
-			.description("Root path of the metrics folder in the storage.")
+			.description("Root path of the metrics folder in the root storage.")
 			.format(Parameter.Format.TEXT)
 			.defaultValue("metrics"));
 		config.declare(Api.class, new Parameter("logs")
 			.summary("Logs directory")
-			.description("Root path of the logs folder in the storage.")
+			.description("Root path of the logs folder in the root storage.")
 			.format(Parameter.Format.TEXT)
 			.defaultValue("logs"));
+		config.declare(Api.class, new Parameter("database")
+			.summary("Local database path")
+			.description("The path to the default local database.")
+			.format(Parameter.Format.TEXT)
+			.defaultValue("local.db"));
 	}
 	
 	private void onConfig()
@@ -181,9 +183,24 @@ public class Main extends Plugin
 			.name("Uniqorn Contributor").internal(true).snapshotMode(SnapshotMode.NONE);
 		Factory.of(Role.class).get(Role.class).create(Data.map().put("id", Constants.ROLE_CONSUMER))
 			.name("Uniqorn Consumer").internal(true).snapshotMode(SnapshotMode.NONE);
-		Factory.of(Storage.class).get(uniqorn.storage.File.class).create(Data.map().put("id", Constants.LOCAL_STORAGE).put("parameters", 
-			Data.map().put("root", Manager.of(Config.class).get(Api.class, "storage").asString())))
-			.name("Local Storage").internal(true).snapshotMode(SnapshotMode.NONE);
+		
+		try {
+			Factory.of(Storage.class).get(aeonics.entity.Storage.File.class).create(Data.map().put("id", Constants.ROOT_STORAGE).put("parameters", 
+				Data.map().put("root", Manager.of(Config.class).get(Api.class, "rootstorage").asString())))
+				.name("Root Storage").internal(true).snapshotMode(SnapshotMode.NONE);
+		} catch (Exception e) { Manager.of(Logger.class).severe(Api.class, e); }
+		
+		try {
+			Factory.of(Storage.class).get(uniqorn.storage.File.class).create(Data.map().put("id", Constants.LOCAL_STORAGE).put("parameters", 
+				Data.map().put("root", Manager.of(Config.class).get(Api.class, "rootstorage").asString() + "/" + Manager.of(Config.class).get(Api.class, "storage").asString())))
+				.name("Local Storage").internal(true).snapshotMode(SnapshotMode.NONE);
+		} catch (Exception e) { Manager.of(Logger.class).severe(Api.class, e); }
+		
+		try {
+			Factory.of(Database.class).get(uniqorn.database.Sqlite.class).create(Data.map().put("id", Constants.LOCAL_DATABASE).put("parameters", 
+				Data.map().put("path", Manager.of(Config.class).get(Api.class, "rootstorage").asString() + "/" + Manager.of(Config.class).get(Api.class, "database").asString())))
+				.name("Local Database").internal(true).snapshotMode(SnapshotMode.NONE);
+		} catch (Exception e) { Manager.of(Logger.class).severe(Api.class, e); }
 	}
 	
 	private void onRun()
@@ -320,7 +337,7 @@ public class Main extends Plugin
 						String month = String.format("%02d", time.getMonthValue());
 						String day = String.format("%02d", time.getDayOfMonth());
 						
-						Storage.Type s = Registry.of(Storage.class).get(Constants.LOCAL_STORAGE);
+						Storage.Type s = Registry.of(Storage.class).get(Constants.ROOT_STORAGE);
 						String path = Manager.of(Config.class).get(Api.class, "metrics").asString() + "/" + year + "/" + month + "/" + day + ".jz";
 						byte[] zip = s.get(path);
 						Data daily = zip == null ? Data.list() : Json.decode(StringUtils.decompress(zip));
@@ -378,12 +395,12 @@ public class Main extends Plugin
 						if( output.a == null || !output.a.equals(name) || output.b == null )
 						{
 							Files.createDirectories(
-								Path.of(Manager.of(Config.class).get(Api.class, "storage").asString(),
+								Path.of(Manager.of(Config.class).get(Api.class, "rootstorage").asString(),
 								Manager.of(Config.class).get(Api.class, "logs").asString())
 								);
 							if( output.b != null ) output.b.close();
 							output.b = new BufferedWriter(new FileWriter(
-								Manager.of(Config.class).get(Api.class, "storage").asString() + "/" + 
+								Manager.of(Config.class).get(Api.class, "rootstorage").asString() + "/" + 
 								Manager.of(Config.class).get(Api.class, "logs").asString() + "/" +
 								name, true
 								));
@@ -400,11 +417,11 @@ public class Main extends Plugin
 						{
 							// retry once
 							Files.createDirectories(
-								Path.of(Manager.of(Config.class).get(Api.class, "storage").asString(),
+								Path.of(Manager.of(Config.class).get(Api.class, "rootstorage").asString(),
 								Manager.of(Config.class).get(Api.class, "logs").asString())
 								);
 							output.b = new BufferedWriter(new FileWriter(
-								Manager.of(Config.class).get(Api.class, "storage").asString() + "/" + 
+								Manager.of(Config.class).get(Api.class, "rootstorage").asString() + "/" + 
 								Manager.of(Config.class).get(Api.class, "logs").asString() + "/" +
 								name, true
 								));
@@ -428,7 +445,7 @@ public class Main extends Plugin
 				synchronized(output)
 				{
 					// rotate logs
-					Storage.Type s = Registry.of(Storage.class).get(Constants.LOCAL_STORAGE);
+					Storage.Type s = Registry.of(Storage.class).get(Constants.ROOT_STORAGE);
 					Collection<String> files = s.tree(Manager.of(Config.class).get(Api.class, "logs").asString() + "/");
 					for( String file : files )
 					{

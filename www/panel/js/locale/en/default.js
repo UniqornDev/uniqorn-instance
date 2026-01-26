@@ -81,7 +81,6 @@ export default {
 	'home.limit.tooltip.storages': "Total number of storage connections",
 	'home.limit.tooltip.databases': "Total number of database connections",
 	'home.limit.tooltip.env': "Total number of global environment variables",
-	'home.limit.tooltip.versions': "Total number of versions across all endpoints",
 	'home.limit.tooltip.rate': "Total API calls this hour across all endpoints",
 	'home.limit.tooltip.disk': "Disk space on the default storage location",
 	'home.warning.rate': "The number of calls for endpoint <em>{}</em> is getting high.",

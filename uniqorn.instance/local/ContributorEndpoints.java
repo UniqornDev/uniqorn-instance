@@ -135,7 +135,7 @@ public class ContributorEndpoints
 			.<Rest.Type>cast()
 			.process(data ->
 			{
-				java.io.File disk = new java.io.File(Manager.of(Config.class).get(Api.class, "storage").asString());
+				java.io.File disk = new java.io.File(Manager.of(Config.class).get(Api.class, "rootstorage").asString());
 				
 				Data info = Data.map()
 					.put("plan", Manager.of(Config.class).get(Api.class, "plan"))
@@ -182,29 +182,15 @@ public class ContributorEndpoints
 							.put("max", Manager.of(Config.class).get(Api.class, "env"))
 							.put("current", Manager.of(Config.class).all(Api.class).keySet().stream().filter(key -> key.startsWith("env.")).count()))
 						.add(Data.map()
-							.put("name", "versions")
-							.put("max", (Manager.of(Config.class).get(Api.class, "versions").asLong()+1) * Manager.of(Config.class).get(Api.class, "endpoints").asLong())
-							.put("current", Registry.of(Version.class).size()))
-						.add(Data.map()
 							.put("name", "rate")
 							.put("max", Manager.of(Config.class).get(Api.class, "rate").asLong() * Manager.of(Config.class).get(Api.class, "endpoints").asLong())
 							.put("current", StreamSupport.stream(Registry.of(uniqorn.Endpoint.class).spliterator(), false).mapToLong(e -> e.counter().get()).sum()))
 					);
 				
 				Data warnings = Data.list();
-				int versions = Manager.of(Config.class).get(Api.class, "versions").asInt();
 				int rate = Manager.of(Config.class).get(Api.class, "rate").asInt();
 				for( uniqorn.Endpoint.Type e : Registry.of(uniqorn.Endpoint.class) )
 				{
-					int current = e.countRelations("versions");
-					if( current >= versions )
-					{
-						warnings.add(Data.map()
-							.put("type", "versions")
-							.put("max", versions)
-							.put("current", current)
-							.put("endpoint", e.id()));
-					}
 					if( e.counter().get() >= (rate * 0.8) )
 					{
 						warnings.add(Data.map()
@@ -1308,7 +1294,7 @@ public class ContributorEndpoints
 				{
 					// normalize path
 					String path = Storage.normalize(data.get("parameters").asString("root"));
-					String root = Manager.of(Config.class).get(Api.class, "storage").asString();
+					String root = Manager.of(Config.class).get(Api.class, "rootstorage").asString() + "/" + Manager.of(Config.class).get(Api.class, "storage").asString();
 					if( !path.startsWith(root) ) path = Storage.resolve(root, path);
 					data.get("parameters").put("root", path);
 				}
@@ -1467,6 +1453,15 @@ public class ContributorEndpoints
 				if( c == null )
 					throw new HttpException(400, "Database type not available");
 				
+				if( data.asString("type").equals("sqlite") )
+				{
+					// normalize path
+					String path = Storage.normalize(data.get("parameters").asString("path"));
+					String root = Manager.of(Config.class).get(Api.class, "rootstorage").asString() + "/" + Manager.of(Config.class).get(Api.class, "storage").asString();
+					if( !path.startsWith(root) ) path = Storage.resolve(root, path);
+					data.get("parameters").put("path", path);
+				}
+				
 				synchronized(_Database.class)
 				{
 					if( Registry.of(Database.class).filter(d -> d.type().startsWith("uniqorn.database.")).size() >= Manager.of(Config.class).get(Api.class, "databases").asInt() )
@@ -1505,6 +1500,9 @@ public class ContributorEndpoints
 			.<Rest.Type>cast()
 			.process(data ->
 			{
+				if( data.asString("id").equals(Constants.LOCAL_DATABASE) )
+					throw new HttpException(400, "Cannot update default local database");
+				
 				synchronized(_Database.class)
 				{
 					Database.Type d = Registry.of(Database.class).get(data.asString("id"));
@@ -1538,6 +1536,9 @@ public class ContributorEndpoints
 			.<Rest.Type>cast()
 			.process(data ->
 			{
+				if( data.asString("id").equals(Constants.LOCAL_DATABASE) )
+					throw new HttpException(400, "Cannot remove default local database");
+				
 				synchronized(_Database.class)
 				{
 					Database.Type d = Registry.of(Database.class).get(data.asString("id"));

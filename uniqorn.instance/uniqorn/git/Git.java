@@ -13,7 +13,6 @@ import java.security.MessageDigest;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Base64;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Deque;
@@ -33,23 +32,18 @@ import java.util.zip.InflaterInputStream;
 import aeonics.data.Data;
 import aeonics.entity.Registry;
 import aeonics.entity.Storage;
-import aeonics.entity.security.Token;
 import aeonics.http.Endpoint;
 import aeonics.http.HttpException;
-import aeonics.http.Endpoint.Rest;
 import aeonics.manager.Config;
 import aeonics.manager.Logger;
 import aeonics.manager.Manager;
-import aeonics.manager.Security;
 import aeonics.template.Factory;
-import aeonics.template.Parameter;
 import aeonics.util.ListUtils;
 import aeonics.util.StringUtils;
 import aeonics.util.Tuples.Quadruple;
 import aeonics.util.Tuples.Single;
 import aeonics.util.Tuples.Triple;
 import aeonics.util.Tuples.Tuple;
-import local.Constants;
 import uniqorn.Api;
 import uniqorn.Workspace;
 
@@ -3778,6 +3772,21 @@ public class Git
 							
 							out.append("[@Uniqorn] " + Data.map().put("file", change.a).put("uri", newUrl).put("status", "updated").put("error", null).put("info", null) + "\n");
 							updated++;
+						}
+						catch(HttpException he)
+						{
+							if( he.code == 413 && he.data != null && he.data.isMap() && he.data.isMap("error") && !he.data.get("error").isEmpty("message") )
+							{
+								out.append("[@Uniqorn] " + Data.map().put("file", change.a).put("uri", null).put("status", "error").put("error", he.data.get("error").asString("message")).put("info", null) + "\n");
+								human.append(change.a + " - " + he.data.get("error").asString("message").replaceAll("\n", " ") + "\n");
+								error++;
+							}
+							else
+							{
+								out.append("[@Uniqorn] " + Data.map().put("file", change.a).put("uri", null).put("status", "error").put("error", he.data.asString()).put("info", null) + "\n");
+								human.append(change.a + " - " + he.data.asString().replaceAll("\n", " ") + "\n");
+								error++;
+							}
 						}
 						catch(Exception e)
 						{

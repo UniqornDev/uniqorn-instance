@@ -12,7 +12,6 @@ import aeonics.http.HttpException;
 import aeonics.manager.Logger;
 import aeonics.manager.Manager;
 import aeonics.manager.Monitor;
-import aeonics.util.StringUtils;
 import aeonics.util.Tuples.Tuple;
 import uniqorn.Api;
 import uniqorn.Workspace;

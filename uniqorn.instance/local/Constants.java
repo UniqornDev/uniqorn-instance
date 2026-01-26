@@ -17,7 +17,9 @@ public class Constants
 	public static final String ROLE_CONTRIBUTOR = "22200000-2200000000000000";
 	public static final String ROLE_CONSUMER = "22200000-2300000000000000";
 	
+	public static final String ROOT_STORAGE = "22200000-2500000000000000";
 	public static final String LOCAL_STORAGE = "22200000-2400000000000000";
+	public static final String LOCAL_DATABASE = "22200000-2600000000000000";
 	
 	static final Map<String, Class<? extends Storage>> STORAGES = Map.of(
 		"gpc", Storage.class,
@@ -29,7 +31,8 @@ public class Constants
 	
 	static final Map<String, Class<? extends Database>> DATABASES = Map.of(
 		"pgsql", uniqorn.database.Pgsql.class,
-		"mariadb", uniqorn.database.Mariadb.class
+		"mariadb", uniqorn.database.Mariadb.class,
+		"sqlite", uniqorn.database.Sqlite.class
 	);
 	
 	public static final String MONITOR_CATEGORY = "uniqorn";

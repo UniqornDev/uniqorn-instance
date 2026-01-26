@@ -31,6 +31,7 @@ import aeonics.manager.Logger;
 import aeonics.manager.Manager;
 import aeonics.manager.Scheduler;
 import aeonics.manager.Security;
+import aeonics.manager.Snapshot;
 import aeonics.entity.security.*;
 import aeonics.template.Factory;
 import aeonics.template.Parameter;
@@ -40,6 +41,7 @@ import aeonics.util.Json;
 import aeonics.util.Snapshotable.SnapshotMode;
 import aeonics.util.Tuples.Tuple;
 import uniqorn.Api;
+import uniqorn.Workspace;
 
 @SuppressWarnings("unused")
 public class ManagerEndpoints 
@@ -67,79 +69,6 @@ public class ManagerEndpoints
 	private static class _System
 	{
 		private static void register() { }
-		
-		private static final Endpoint.Rest.Type restart = new Endpoint.Rest() { }
-			.template()
-			.summary("Reboot instance")
-			.description("This endpoint initiates an instance reboot")
-			.add(new Parameter("mfa")
-				.summary("Multifactor confirmation")
-				.description("Multifactor confirmation")
-				.format(Parameter.Format.TEXT)
-				.optional(false)
-				.max(50))
-			.create()
-			.<Rest.Type>cast()
-			.process((data, user) ->
-			{
-				boolean pass = false;
-				for( Multifactor.Type m : Registry.of(Multifactor.class) )
-				{
-					if( m.check(user, Data.map().put("otp", data.get("mfa"))) )
-					{
-						pass = true;
-						break;
-					}
-				}
-				if( !pass ) throw new HttpException(400, "Invalid multifactor confirmation");
-				
-				Manager.of(Logger.class).log(Logger.SEVERE, Api.class, "Reboot requested by {}", user.name());
-				Manager.of(Scheduler.class).in((time) -> { Boot.MAIN.interrupt(); }, 100);
-				return Data.map().put("success", true);
-			})
-			.url(ROOT + "/reboot")
-			.method("POST")
-			;
-			
-		private static final Endpoint.Rest.Type destroy = new Endpoint.Rest() { }
-			.template()
-			.summary("Destroy instance")
-			.description("Completely and definitively destroys this instance and all local data.")
-			.add(new Parameter("mfa")
-				.summary("Multifactor confirmation")
-				.description("Multifactor confirmation")
-				.format(Parameter.Format.TEXT)
-				.optional(false)
-				.max(50))
-			.create()
-			.<Rest.Type>cast()
-			.process((data, user) ->
-			{
-				boolean pass = false;
-				for( Multifactor.Type m : Registry.of(Multifactor.class) )
-				{
-					if( m.check(user, Data.map().put("otp", data.get("mfa"))) )
-					{
-						pass = true;
-						break;
-					}
-				}
-				if( !pass ) throw new HttpException(400, "Invalid multifactor confirmation");
-				
-				// prevent any further actions
-				Registry.of(User.class).clear();
-				Registry.of(uniqorn.Endpoint.class).clear();
-				
-				// call the manager to deprovision
-				Http.post("https://manager.uniqorn.dev/uapi/instance/destroy", Data.map()
-					.put("uid", Manager.of(Config.class).get(Api.class, "uid"))
-					.put("key", Manager.of(Config.class).get(Api.class, "key")), null, "DELETE");
-				
-				return Data.map().put("success", true);
-			})
-			.url(ROOT + "/destroy")
-			.method("POST")
-			;
 	}
 	
 	// ========================================
@@ -715,7 +644,7 @@ public class ManagerEndpoints
 					if( user == null || user.internal() || !user.hasRole(Constants.ROLE_CONSUMER) ) throw new HttpException(404, "Unknown user");
 					
 					Manager.of(Security.class).clearTokens(user);
-					Token token = Manager.of(Security.class).generateToken(user, -1, true, "http");
+					Token token = Manager.of(Security.class).generateToken(user, -1, true, "http", "topic");
 					
 					return Data.map().put("token", token.value());
 				}
@@ -760,7 +689,7 @@ public class ManagerEndpoints
 					int month = time.getMonthValue();
 					int day = time.getDayOfMonth();
 					
-					Storage.Type s = Registry.of(Storage.class).get(Constants.LOCAL_STORAGE);
+					Storage.Type s = Registry.of(Storage.class).get(Constants.ROOT_STORAGE);
 					
 					Collection<String> years = s.tree(Manager.of(Config.class).get(Api.class, "metrics").asString() + "/");
 					for( String y : years )
@@ -843,7 +772,7 @@ public class ManagerEndpoints
 					
 					if( from > to ) throw new HttpException(400, "Invalid date range");
 					
-					Storage.Type s = Registry.of(Storage.class).get(Constants.LOCAL_STORAGE);
+					Storage.Type s = Registry.of(Storage.class).get(Constants.ROOT_STORAGE);
 					
 					ByteArrayOutputStream file = new ByteArrayOutputStream();
 					try( ZipOutputStream zip = new ZipOutputStream(file) )
@@ -925,7 +854,7 @@ public class ManagerEndpoints
 					if( from > to ) throw new HttpException(400, "Invalid date range");
 					if( (to - from) > 8640000000L ) throw new HttpException(400, "Date range too large. Max 100 days.");
 					
-					Storage.Type s = Registry.of(Storage.class).get(Constants.LOCAL_STORAGE);
+					Storage.Type s = Registry.of(Storage.class).get(Constants.ROOT_STORAGE);
 					Data metrics = Data.list();
 					
 					for( int y = year_from; y <= year_to; y++ )
@@ -997,7 +926,7 @@ public class ManagerEndpoints
 						String.format("%02d", time.getMonthValue()) + "-" + 
 						String.format("%02d", time.getDayOfMonth());
 					
-					Storage.Type s = Registry.of(Storage.class).get(Constants.LOCAL_STORAGE);
+					Storage.Type s = Registry.of(Storage.class).get(Constants.ROOT_STORAGE);
 					
 					Collection<String> files = s.tree(Manager.of(Config.class).get(Api.class, "logs").asString() + "/");
 					for( String file : files )
@@ -1059,7 +988,7 @@ public class ManagerEndpoints
 					
 					if( from > to ) throw new HttpException(400, "Invalid date range");
 					
-					Storage.Type s = Registry.of(Storage.class).get(Constants.LOCAL_STORAGE);
+					Storage.Type s = Registry.of(Storage.class).get(Constants.ROOT_STORAGE);
 					
 					ByteArrayOutputStream file = new ByteArrayOutputStream();
 					try( ZipOutputStream zip = new ZipOutputStream(file) )
