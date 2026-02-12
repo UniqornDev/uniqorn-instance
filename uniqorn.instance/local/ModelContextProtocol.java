@@ -318,7 +318,7 @@ public class ModelContextProtocol
 		
 		String method = name.substring(0, space);
 		String path = Manager.of(Config.class).get(Api.class, "prefix") + name.substring(space + 1);
-		if( params.get("arguments").isMap() ) params.put("arguments", Data.map());
+		if( !params.get("arguments").isMap() ) params.put("arguments", Data.map());
 		
 		for( Endpoint.Type e : Registry.of(Endpoint.class) )
 		{

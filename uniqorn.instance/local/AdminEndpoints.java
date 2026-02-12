@@ -191,6 +191,40 @@ public class AdminEndpoints
 		.method("POST")
 		;
 		
+	private static final Endpoint.Rest.Type dns = new Endpoint.Rest() { }
+		.template()
+		.summary("Update DNS")
+		.description("Update the OIDC issuer to match the new instance DNS and take a snapshot.")
+		.add(new Parameter("dns")
+			.summary("DNS")
+			.description("The new instance DNS")
+			.format(Parameter.Format.TEXT)
+			.optional(false)
+			.min(3)
+			.max(200))
+		.add(new Parameter("mfa")
+			.summary("Multifactor")
+			.description("The multifactor check")
+			.format(Parameter.Format.TEXT)
+			.optional(false)
+			.max(100))
+		.create()
+		.<Rest.Type>cast()
+		.process((data, user, request) ->
+		{
+			String auth = request.content().get("headers").asString("authorization");
+			if( !auth.startsWith("Bearer ") ) throw new HttpException(401, "Unauthorized");
+			checkCredentials(auth.substring(7), data.asString("mfa"));
+
+			Manager.of(Config.class).set(Security.class, "oidcissuer", "https://" + data.asString("dns"));
+			Manager.of(Snapshot.class).create("auto");
+
+			return Data.map().put("success", true);
+		})
+		.url("/dns")
+		.method("POST")
+		;
+
 	private static final Endpoint.Rest.Type destroy = new Endpoint.Rest() { }
 		.template()
 		.summary("Clear instance")

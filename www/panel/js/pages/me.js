@@ -177,13 +177,15 @@ var x = new Promise((ok, nok) =>
 			reset_mfa: function()
 			{
 				var self = this;
+				var otpInput = Node.input({type: 'text', name: 'otp', placeholder: Translator.get('me.mfa.otp'), autocomplete: 'one-time-code'});
 				Modal.confirm([
 					Node.h2(Translator.get('me.mfa.title')),
-					Node.p(Translator.get('me.mfa.confirm'))
+					Node.p(Translator.get('me.mfa.confirm')),
+					otpInput
 				], [Translator.get('reset'), Translator.get('cancel')]).then(index =>
 				{
 					if( index > 0 ) return;
-					Ajax.delete('/api/contributor/self/otp').then(() =>
+					Ajax.delete('/api/contributor/self/otp', {data: {otp: otpInput.value}}).then(() =>
 					{
 						Notify.success(Translator.get('me.mfa.success'));
 					}, (error) =>
@@ -204,6 +206,7 @@ var x = new Promise((ok, nok) =>
 					Node.p(Translator.get('me.password.confirm')),
 					Node.form(
 					[
+						Node.input({name: 'current', type: 'password', placeholder: Translator.get('me.password.current')}),
 						Node.input({name: 'first', type: 'password', placeholder: Translator.get('me.password.first')}),
 						Node.input({name: 'second', type: 'password', placeholder: Translator.get('me.password.second')})
 					]),
@@ -214,7 +217,13 @@ var x = new Promise((ok, nok) =>
 							e.preventDefault();
 							let form = m.dom.querySelector('form');
 							
-							if( !form.elements['first'].value )
+							if( !form.elements['current'].value )
+						{
+							Notify.warning(Translator.get('me.password.current.empty'));
+							return;
+						}
+
+						if( !form.elements['first'].value )
 							{
 								Notify.warning(Translator.get('me.password.empty'));
 								return;
@@ -233,7 +242,7 @@ var x = new Promise((ok, nok) =>
 							}
 							
 							m.dom.classList.add('wait');
-							Ajax.patch('/api/contributor/self', {data: {password: form.elements['first'].value}}).then(() =>
+							Ajax.patch('/api/contributor/self', {data: {current_password: form.elements['current'].value, password: form.elements['first'].value}}).then(() =>
 							{
 								m.ok();
 								Notify.success(Translator.get('me.password.success'));
