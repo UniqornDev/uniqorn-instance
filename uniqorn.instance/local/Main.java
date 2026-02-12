@@ -27,6 +27,7 @@ import aeonics.entity.security.Role;
 import aeonics.entity.security.Rule;
 import aeonics.manager.*;
 import aeonics.manager.Lifecycle.Phase;
+import aeonics.manager.Scheduler.Task;
 import aeonics.template.Channel;
 import aeonics.template.Factory;
 import aeonics.template.Parameter;
@@ -218,7 +219,7 @@ public class Main extends Plugin
 		}
 		
 		// every 1h
-		Manager.of(Scheduler.class).every((now) -> 
+		Manager.of(Scheduler.class).every(Task.of("Uniqorn Maintenance Ticker", (now) -> 
 		{
 			// reset call counters
 			for( Endpoint.Type e : Registry.of(Endpoint.class) )
@@ -238,7 +239,7 @@ public class Main extends Plugin
 			
 			// create snapshot
 			Manager.of(Snapshot.class).create("auto");
-		}, 1, ChronoUnit.HOURS);
+		}), 1, ChronoUnit.HOURS);
 		
 		setDefaultsIfNeeded();
 		
@@ -438,7 +439,7 @@ public class Main extends Plugin
 		
 		previous.link("data", logToFile, "data");
 		
-		Manager.of(Scheduler.class).every((now) -> 
+		Manager.of(Scheduler.class).every(Task.of("Uniqorn Log Rotate", (now) -> 
 		{
 			try
 			{
@@ -472,7 +473,7 @@ public class Main extends Plugin
 			{
 				e.printStackTrace();
 			}
-		}, 1, ChronoUnit.DAYS, ZonedDateTime.now().truncatedTo(ChronoUnit.DAYS));
+		}), 1, ChronoUnit.DAYS, ZonedDateTime.now().truncatedTo(ChronoUnit.DAYS));
 		
 		Manager.of(Config.class).set(Monitor.class, "enabled", true);
 	}

@@ -17,6 +17,7 @@ import aeonics.manager.Config;
 import aeonics.manager.Manager;
 import aeonics.manager.Scheduler;
 import aeonics.manager.Network.Connection;
+import aeonics.manager.Scheduler.Task;
 import aeonics.manager.Security;
 import aeonics.template.Parameter;
 import aeonics.util.Callback;
@@ -46,7 +47,7 @@ public class ModelContextProtocol
 	{
 		private static void register()
 		{
-			Manager.of(Scheduler.class).every((z) ->
+			Manager.of(Scheduler.class).every(Task.of("Uniqorn MCP Ping", (z) ->
 			{
 				Iterator<Connection> i = active.values().iterator();
 				while( i.hasNext() )
@@ -60,7 +61,7 @@ public class ModelContextProtocol
 					}
 					catch(Exception e) { /* ignore */ }
 				}
-			}, 30, ChronoUnit.SECONDS);
+			}), 30, ChronoUnit.SECONDS);
 		}
 		
 		private static Map<String, Connection> active = new ConcurrentHashMap<>();
