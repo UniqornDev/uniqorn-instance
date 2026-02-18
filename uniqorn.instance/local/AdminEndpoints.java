@@ -62,7 +62,7 @@ public class AdminEndpoints
 	private static final Endpoint.Rest.Type account = new Endpoint.Rest() { }
 		.template()
 		.summary("Create account")
-		.description("This endpoint can be used to create an manager account.")
+		.description("This endpoint can be used to create a manager account.")
 		.add(new Parameter("login")
 			.summary("Login")
 			.description("The user login name")

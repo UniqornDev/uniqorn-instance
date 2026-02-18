@@ -59,6 +59,7 @@ export default {
 	'home.plan.personal': "Personal",
 	'home.plan.team': "Team",
 	'home.plan.enterprise': "Enterprise",
+	'home.plan.': "Custom",
 	'home.plan.custom': "Custom",
 	'home.limit.workspaces': "Workspaces",
 	'home.limit.endpoints': "Endpoints",
