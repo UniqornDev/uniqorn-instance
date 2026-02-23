@@ -560,7 +560,7 @@ class SecurityPage extends Page
 							{
 								self.dom.classList.remove('wait');
 								Modal.alert(Translator.get('security.consumer.rotate.result', result.response.token));
-							}, () =>
+							}, (error) =>
 							{
 								self.dom.classList.remove('wait');
 								if( error.response && error.response.error && error.response.error.message )

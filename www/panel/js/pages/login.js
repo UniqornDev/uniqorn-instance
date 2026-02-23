@@ -9,10 +9,10 @@ await locale('default');
  * 0) check if there is a token cookie
  *     0.1) if no, go to 1
  *     1.2) if yes it means we are coming back from authentication
- *         1.2.1) remove the cookie and set local storage
+ *         1.2.1) remove the cookie and store token based on "remember me" preference
  *         1.2.2) go to 3
  *
- * 1) check if there is a token local storage
+ * 1) check if there is a token in localStorage or sessionStorage
  *     1.1) if yes, go to 3
  *     1.2) else go to 2
  *
@@ -63,7 +63,8 @@ class LoginPage extends Page
 		Cookie.unset('token', '/panel');
 		if( cookie )
 		{
-			localStorage.setItem('utoken', cookie);
+			var storage = sessionStorage.getItem('remember') === 'true' ? localStorage : sessionStorage;
+			storage.setItem('utoken', cookie);
 			this.rule_3(cookie);
 		}
 		else
@@ -72,7 +73,7 @@ class LoginPage extends Page
 
 	rule_1()
 	{
-		var token = localStorage.getItem('utoken');
+		var token = localStorage.getItem('utoken') || sessionStorage.getItem('utoken');
 		if( token )
 			this.rule_3(token);
 		else
@@ -99,10 +100,15 @@ class LoginPage extends Page
 				div.append(Translator.get("login.required"));
 
 			div.append(
+				Node.label({className: 'remember'}, [
+					Node.input({type: 'checkbox', id: 'remember_me', checked: false}),
+					Translator.get('login.remember')
+				]),
 				Node.button({className: 'raised', click: function(e)
 				{
 					e.stopImmediatePropagation();
 					e.preventDefault();
+					sessionStorage.setItem('remember', document.getElementById('remember_me').checked ? 'true' : 'false');
 					location.href = response.response.login_redirect;
 				}}, Translator.get('login.login'))
 			);

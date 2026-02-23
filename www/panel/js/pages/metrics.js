@@ -603,7 +603,7 @@ class MetricsPage extends Page
 	{
 		var self = this;
 
-		Modal.prompt(Translator.get('metrics.delete.confirm', name),
+		Modal.prompt(Translator.get('metrics.delete.confirm'),
 			Node.input({type: 'date'})).then(form =>
 		{
 			if( !form.value ) return;
@@ -629,7 +629,7 @@ class MetricsPage extends Page
 	{
 		var self = this;
 
-		Modal.prompt(Translator.get('metrics.download.confirm', name),
+		Modal.prompt(Translator.get('metrics.download.confirm'),
 			Node.form(
 			[
 				Node.input({type: 'date', name: 'from'}),

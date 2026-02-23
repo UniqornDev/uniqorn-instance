@@ -24,6 +24,7 @@ export default {
 	'login.required': "Authentication required",
 	'login.login': "Login",
 	'login.error.fetch': "The required information could not be fetched at this time. Please try again or contact the Uniqorn team.",
+	'login.remember': "Remember me",
 	
 	'fetch.error': "Communication with the server failed.",
 	'fetch.limit': "Quota limit reached.",

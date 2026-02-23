@@ -146,7 +146,7 @@ class TroubleshootPage extends Page
 		{
 			if( !form.value ) return;
 
-			self.ws_log = new WebSocket(location.protocol.replace(/^http/i, "ws") + "//" + location.host +
+			self.ws_log = new WebSocket((location.protocol === 'https:' ? 'wss' : 'ws') + "://" + location.host +
 				"/api/ws/logs?level=" + encodeURIComponent(form.value),
 				[Ajax.authorization.replace(/^Bearer /i, '')]);
 
@@ -184,7 +184,7 @@ class TroubleshootPage extends Page
 		{
 			if( !form.value ) return;
 
-			self.ws_debug = new WebSocket(location.protocol.replace(/^http/i, "ws") + "//" + location.host +
+			self.ws_debug = new WebSocket((location.protocol === 'https:' ? 'wss' : 'ws') + "://" + location.host +
 				"/api/ws/debug?filter=" + encodeURIComponent(form.value),
 				[Ajax.authorization.replace(/^Bearer /i, '')]);
 
@@ -264,7 +264,7 @@ class TroubleshootPage extends Page
 	{
 		var self = this;
 
-		Modal.prompt(Translator.get('troubleshoot.delete.confirm', name),
+		Modal.prompt(Translator.get('troubleshoot.delete.confirm'),
 			Node.input({type: 'date'})).then(form =>
 		{
 			if( !form.value ) return;
@@ -290,7 +290,7 @@ class TroubleshootPage extends Page
 	{
 		var self = this;
 
-		Modal.prompt(Translator.get('troubleshoot.download.confirm', name),
+		Modal.prompt(Translator.get('troubleshoot.download.confirm'),
 			Node.form(
 			[
 				Node.input({type: 'date', name: 'from'}),
