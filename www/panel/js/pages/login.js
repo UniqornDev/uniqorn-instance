@@ -3,6 +3,7 @@ import { css, safeHtml, config, locale } from 'core';
 css('login');
 await locale('default');
 
+const URL_TO_CHECK = "/api/contributor/check";
 /* ======================
  * Rules for login:
  *
@@ -30,7 +31,7 @@ await locale('default');
 
 class LoginPage extends Page
 {
-	show()
+	async show()
 	{
 		var _ok, _nok;
 		this.grantor = new Promise((ok, nok) =>
@@ -40,23 +41,15 @@ class LoginPage extends Page
 		});
 		this.grantor.ok = _ok;
 		this.grantor.nok = _nok;
-
+		
 		this.dom.classList.add('login');
 		this.dom.appendChild(Node.div({className: 'wait', id: 'login_panel'}));
 		document.body.appendChild(this.dom);
-
+		
 		this.rule_0();
 		return this.grantor;
 	}
-
-	checkAccess(token)
-	{
-		// todo : check if the token is valid for this app
-		// if no, then display a notification and return false
-		// if yes, just return true
-		return true;
-	}
-
+	
 	rule_0()
 	{
 		var cookie = Cookie.get('token');
@@ -70,7 +63,7 @@ class LoginPage extends Page
 		else
 			this.rule_1();
 	}
-
+	
 	rule_1()
 	{
 		var token = localStorage.getItem('utoken') || sessionStorage.getItem('utoken');
@@ -79,14 +72,14 @@ class LoginPage extends Page
 		else
 			this.rule_2_display();
 	}
-
+	
 	rule_2_display(username)
 	{
 		var self = this;
 		var div = document.getElementById('login_panel');
 		div.classList.add('wait');
 		while(div.firstChild) div.firstChild.remove();
-
+		
 		Ajax.get("/oidc/local").then((response) =>
 		{
 			if( !!username )
@@ -98,7 +91,7 @@ class LoginPage extends Page
 			}
 			else
 				div.append(Translator.get("login.required"));
-
+						
 			div.append(
 				Node.label({className: 'remember'}, [
 					Node.input({type: 'checkbox', id: 'remember_me', checked: false}),
@@ -119,26 +112,26 @@ class LoginPage extends Page
 			div.classList.remove('wait');
 		});
 	}
-
+	
 	rule_3(token)
 	{
 		var self = this;
 		var div = document.getElementById('login_panel');
 		div.classList.add('wait');
 		while(div.firstChild) div.firstChild.remove();
-
+		
 		Ajax.authorization = 'Bearer ' + token;
 		Ajax.get("/api/security/me").then((result) =>
 		{
 			if( !!result.response.anonymous ) { self.rule_2_display(); return; }
-
+			
 			config.user = result.response;
 			config.user.level =
 				result.response.roles.find(r => r.id == '22200000-2200000000000000') ? 'contributor' :
 				result.response.roles.find(r => r.id == '22200000-2100000000000000') ? 'manager' :
 				'other';
 
-			Ajax.post("/api/security/check", {data: {scope: 'http', context: JSON.stringify({path: '/api/contributor/check'})}}).then((result) =>
+			Ajax.post("/api/security/check", {data: {scope: 'http', context: JSON.stringify({path: URL_TO_CHECK})}}).then((result) =>
 			{
 				if( !!result.response.granted )
 				{
