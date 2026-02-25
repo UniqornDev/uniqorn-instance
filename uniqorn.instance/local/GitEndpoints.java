@@ -23,8 +23,10 @@ import aeonics.template.Parameter;
 import aeonics.util.StringUtils;
 import aeonics.util.Tuples.Tuple;
 import uniqorn.git.Git;
-import uniqorn.git.Git.Operations;
-import uniqorn.git.Git.Sync;
+import uniqorn.git.Bare;
+import uniqorn.git.Operations;
+import uniqorn.git.Sync;
+import uniqorn.git.Protocol;
 
 @SuppressWarnings("unused")
 public class GitEndpoints
@@ -85,7 +87,7 @@ public class GitEndpoints
 					Git.root()
 					);
 
-				byte[] pack = Git.Protocol.encodeRefsResponse(data.asString("service"), refs);
+				byte[] pack = Protocol.encodeRefsResponse(data.asString("service"), refs);
 				
 				return Data.map()
 					.put("isHttpResponse", true)
@@ -143,7 +145,7 @@ public class GitEndpoints
 					
 					byte[] upload = request.content().get("body").asString().getBytes(StandardCharsets.ISO_8859_1);
 					
-					Tuple<Set<String>, Set<String>> list = Git.Protocol.decodeUploadRequest(upload);
+					Tuple<Set<String>, Set<String>> list = Protocol.decodeUploadRequest(upload);
 					
 					Tuple<String, List<Tuple<String, byte[]>>> objects = Operations.pull(
 						store, 
@@ -151,15 +153,15 @@ public class GitEndpoints
 						list.a,
 						list.b);
 					
-					pack = Git.Protocol.encodeUploadResponse(objects);
+					pack = Protocol.encodeUploadResponse(objects);
 				}
 				catch(Exception e)
 				{
 					Manager.of(Logger.class).info(Git.class, e);
 					try( ByteArrayOutputStream out = new ByteArrayOutputStream() )
 					{
-						Git.Protocol.writePktLine(out, "ERR " + (e instanceof HttpException ? ((HttpException)e).data : e.getMessage()));
-						Git.Protocol.writeFlush(out);
+						Protocol.writePktLine(out, "ERR " + (e instanceof HttpException ? ((HttpException)e).data : e.getMessage()));
+						Protocol.writeFlush(out);
 						pack = out.toByteArray();
 					}
 					catch (IOException x){ /* this never happens */ }
@@ -222,7 +224,7 @@ public class GitEndpoints
 					
 					byte[] receive = request.content().get("body").asString().getBytes(StandardCharsets.ISO_8859_1);
 					
-					Tuple<Map<String, Tuple<String, String>>, List<Tuple<String, byte[]>>> list = Git.Protocol.decodeReceiveRequest(receive);
+					Tuple<Map<String, Tuple<String, String>>, List<Tuple<String, byte[]>>> list = Protocol.decodeReceiveRequest(receive);
 					Map<String, Tuple<String, String>> refs = list.a;
 					List<Tuple<String, byte[]>> objects = list.b;
 					
@@ -240,19 +242,19 @@ public class GitEndpoints
 					}
 					else
 					{
-						status = Sync.apply(Git.Bare.affectedFiles(
+						status = Sync.apply(Bare.affectedFiles(
 							store, 
 							Git.root(),
 							main.a,
 							main.b));
 					}
 					
-					response = Git.Protocol.encodeReceiveResponse(refs, status);
+					response = Protocol.encodeReceiveResponse(refs, status);
 				}
 				catch(Exception e)
 				{
 					Manager.of(Logger.class).info(Git.class, e);
-					response = Git.Protocol.encodeReceiveError((e instanceof HttpException ? ((HttpException)e).data.toString() : e.getMessage()));
+					response = Protocol.encodeReceiveError((e instanceof HttpException ? ((HttpException)e).data.toString() : e.getMessage()));
 				}
 				
 				return Data.map()

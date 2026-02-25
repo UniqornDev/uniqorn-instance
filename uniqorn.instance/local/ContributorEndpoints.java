@@ -33,6 +33,10 @@ import aeonics.util.Tuples.Quadruple;
 import aeonics.util.Tuples.Tuple;
 import uniqorn.*;
 import uniqorn.git.Git;
+import uniqorn.git.Bare;
+import uniqorn.git.Operations;
+import uniqorn.git.Sync;
+import uniqorn.git.Protocol;
 import uniqorn.git.GitEndpoint;
 
 /**
@@ -379,9 +383,9 @@ public class ContributorEndpoints
 					if( Registry.of(Workspace.class).get(data.asString("name")) != null &&  Registry.of(Workspace.class).get(data.asString("name")) != workspace )
 						throw new HttpException(400, "Duplicate workspace name");
 					
-					String oldPath = Git.Sync.src + "/" + workspace.name();
-					String newPath = Git.Sync.src + "/" + data.asString("name");
-					Git.Bare.rename(oldPath, newPath, user.name() + "<" + user.login() + ">", data.isEmpty("message") ? "Rename workspace" : data.asString("message"));
+					String oldPath = Sync.src + "/" + workspace.name();
+					String newPath = Sync.src + "/" + data.asString("name");
+					Bare.rename(oldPath, newPath, user.name() + "<" + user.login() + ">", data.isEmpty("message") ? "Rename workspace" : data.asString("message"));
 					
 					workspace.name(data.asString("name"));
 					workspace.parameter("prefix", "/" + data.asString("name"));
@@ -391,7 +395,7 @@ public class ContributorEndpoints
 						if( !(e.a instanceof GitEndpoint.Type) ) continue;
 						 
 						oldPath = e.a.valueOf("path").asString();
-						newPath = Git.Sync.src + "/" + workspace.name() + "/" + Paths.get(oldPath).getFileName().toString();
+						newPath = Sync.src + "/" + workspace.name() + "/" + Paths.get(oldPath).getFileName().toString();
 						e.a.parameter("path", newPath);
 					}
 					
@@ -427,7 +431,7 @@ public class ContributorEndpoints
 					Workspace.Type workspace = Registry.of(Workspace.class).get(data.asString("id"));
 					if( workspace == null ) throw new HttpException(404, "Unknown workspace");
 					
-					Git.Bare.remove(Git.Sync.src + "/" + workspace.name(), user.name() + "<" + user.login() + ">", data.isEmpty("message") ? "Remove workspace" : data.asString("message"));
+					Bare.remove(Sync.src + "/" + workspace.name(), user.name() + "<" + user.login() + ">", data.isEmpty("message") ? "Remove workspace" : data.asString("message"));
 					
 					Registry.of(Workspace.class).remove(data.asString("id"));
 					return Data.map().put("success", true);
@@ -568,8 +572,8 @@ public class ContributorEndpoints
 					if( plan.equals(Constants.PLAN_TRIAL) || plan.equals(Constants.PLAN_PERSONAL) )
 						uniqorn.Endpoint.Type.checkCode(data.asString("code"));
 					
-					String path = Git.Sync.src + "/" + workspace.name() + "/endpoint_" + System.nanoTime() + ".java";
-					Git.Bare.createFile(path, data.asString("code").getBytes(StandardCharsets.ISO_8859_1), user.name() + "<" + user.login() + ">", data.isEmpty("message") ? "Create endpoint" : data.asString("message"));
+					String path = Sync.src + "/" + workspace.name() + "/endpoint_" + System.nanoTime() + ".java";
+					Bare.createFile(path, data.asString("code").getBytes(StandardCharsets.ISO_8859_1), user.name() + "<" + user.login() + ">", data.isEmpty("message") ? "Create endpoint" : data.asString("message"));
 					
 					GitEndpoint.Type endpoint = Factory.of(uniqorn.Endpoint.class).get(GitEndpoint.class).create(Data.map().put("parameters", Data.map()
 						.put("enabled", true)
@@ -639,7 +643,7 @@ public class ContributorEndpoints
 			.process((data, user) ->
 			{
 				uniqorn.Endpoint.Type e = Registry.of(uniqorn.Endpoint.class).get(data.asString("id"));
-				if( e == null ) throw new HttpException(404, "Unknown endpoint");
+				if( e == null || !(e instanceof GitEndpoint.Type)) throw new HttpException(404, "Unknown endpoint");
 				
 				if( !data.isEmpty("workspace") )
 				{
@@ -653,14 +657,22 @@ public class ContributorEndpoints
 						target.addRelation("endpoints", e);
 						
 						String oldPath = e.valueOf("path").asString();
-						String newPath = Git.Sync.src + "/" + target.name() + "/" + Paths.get(oldPath).getFileName().toString();
-						Git.Bare.rename(oldPath, newPath, user.name() + "<" + user.login() + ">", data.isEmpty("message") ? "Move endpoint" : data.asString("message"));
+						String newPath = Sync.src + "/" + target.name() + "/" + Paths.get(oldPath).getFileName().toString();
+						Bare.rename(oldPath, newPath, user.name() + "<" + user.login() + ">", data.isEmpty("message") ? "Move endpoint" : data.asString("message"));
 						e.parameter("path", newPath);
 					}
 				}
 				
-				if( !data.isEmpty("enabled") )
+				if( !data.isEmpty("enabled") && e.valueOf("enabled").asBool() != data.asBool("enabled") )
+				{
 					e.parameter("enabled", data.get("enabled"));
+					String path = e.<GitEndpoint.Type>cast().fullPath();
+					String state = data.asBool("enabled") ? "enabled" : "disabled";
+					if( path.isBlank() )
+						Manager.of(Logger.class).config(Api.class, "Endpoint with source {} (not deployed) state changed to {}", e.valueOf("path"), state);
+					else
+						Manager.of(Logger.class).config(Api.class, "Endpoint {} state changed to {}", path, state);
+				}
 				
 				if( !data.isEmpty("code") )
 				{
@@ -668,7 +680,7 @@ public class ContributorEndpoints
 					if( plan.equals(Constants.PLAN_TRIAL) || plan.equals(Constants.PLAN_PERSONAL) )
 						uniqorn.Endpoint.Type.checkCode(data.asString("code"));
 					
-					Git.Bare.createFile(e.valueOf("path").asString(), data.asString("code").getBytes(StandardCharsets.ISO_8859_1), user.name() + "<" + user.login() + ">", data.isEmpty("message") ? "Update endpoint" : data.asString("message"));
+					Bare.createFile(e.valueOf("path").asString(), data.asString("code").getBytes(StandardCharsets.ISO_8859_1), user.name() + "<" + user.login() + ">", data.isEmpty("message") ? "Update endpoint" : data.asString("message"));
 					e.updateHead();
 				}
 				
@@ -703,7 +715,7 @@ public class ContributorEndpoints
 					uniqorn.Endpoint.Type e = Registry.of(uniqorn.Endpoint.class).get(data.asString("id"));
 					if( e == null || !(e instanceof GitEndpoint.Type) ) throw new HttpException(404, "Unknown endpoint");
 					
-					Git.Bare.remove(e.valueOf("path").asString(), user.name() + "<" + user.login() + ">", data.isEmpty("message") ? "Remove endpoint" : data.asString("message"));
+					Bare.remove(e.valueOf("path").asString(), user.name() + "<" + user.login() + ">", data.isEmpty("message") ? "Remove endpoint" : data.asString("message"));
 					e.internal(false);
 					Registry.of(uniqorn.Endpoint.class).remove(e);
 					return Data.map().put("success", true);
@@ -771,7 +783,7 @@ public class ContributorEndpoints
 				
 				endpoint.put("head", Data.map()
 					.put("id", e.valueOf("sha").asString())
-					.put("code", Git.Bare.object(e.valueOf("sha").asString()).b)
+					.put("code", Bare.object(e.valueOf("sha").asString()).b)
 					);
 				
 				Api a = e.<uniqorn.Endpoint.Type>cast().api();
@@ -798,7 +810,7 @@ public class ContributorEndpoints
 				}
 				
 				Data versions = Data.list();
-				Git.Bare.history(e.valueOf("path").asString()).forEach((h) ->
+				Bare.history(e.valueOf("path").asString()).forEach((h) ->
 				{
 					versions.add(Data.map()
 						.put("author", h.a)
@@ -844,7 +856,7 @@ public class ContributorEndpoints
 				if( e == null || !(e instanceof GitEndpoint.Type) ) throw new HttpException(404, "Unknown endpoint");
 				
 				Data versions = Data.list();
-				Git.Bare.history(e.valueOf("path").asString()).forEach((h) ->
+				Bare.history(e.valueOf("path").asString()).forEach((h) ->
 				{
 					versions.add(Data.map()
 						.put("author", h.a)
@@ -884,7 +896,7 @@ public class ContributorEndpoints
 				if( e == null || !(e instanceof GitEndpoint.Type) ) throw new HttpException(404, "Unknown endpoint");
 				
 				Quadruple<String, Long, String, String> version = null;
-				for( Quadruple<String, Long, String, String> h : Git.Bare.history(e.valueOf("path").asString()) )
+				for( Quadruple<String, Long, String, String> h : Bare.history(e.valueOf("path").asString()) )
 				{
 					if( h.d.equals(data.asString("id")) )
 					{
@@ -899,7 +911,7 @@ public class ContributorEndpoints
 					.put("date", version.b)
 					.put("message", version.c)
 					.put("id", version.d)
-					.put("code", Git.Bare.object(version.d).b);
+					.put("code", Bare.object(version.d).b);
 			})
 			.url(ROOT + "/endpoint/{endpoint}/version/{id}")
 			.method("GET")

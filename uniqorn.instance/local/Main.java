@@ -39,6 +39,8 @@ import uniqorn.Api;
 import uniqorn.Endpoint;
 import uniqorn.git.Git;
 import uniqorn.git.GitEndpoint;
+import uniqorn.git.Operations;
+import uniqorn.git.Sync;
 
 public class Main extends Plugin
 {
@@ -214,7 +216,7 @@ public class Main extends Plugin
 		Storage.Type git = Registry.of(Storage.class).get(Manager.of(Config.class).get(Git.class, "storage").asString());
 		if( !git.containsPath(Manager.of(Config.class).get(Git.class, "root").asString()) )
 		{
-			Git.Operations.init(git, Manager.of(Config.class).get(Git.class, "root").asString());
+			Operations.init(git, Manager.of(Config.class).get(Git.class, "root").asString());
 			Manager.of(Logger.class).warning(Git.class, "Initialized bare Git repository");
 		}
 		
@@ -289,12 +291,12 @@ public class Main extends Plugin
 				try { x.updateHead(); }
 				catch(Exception ex)
 				{
-					Manager.of(Logger.class).warning("Recompile {} failed with {}", x.id(), e);
+					Manager.of(Logger.class).warning(Endpoint.class, "Recompile endpoint {} failed with {}", x.id(), e);
 				}
 			});
 		}
 		
-		Git.Sync.resync();
+		Sync.resync();
 	}
 	
 	private void setupMetrics()
