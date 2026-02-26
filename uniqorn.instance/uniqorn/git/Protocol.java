@@ -128,31 +128,31 @@ public class Protocol
 			if( line.startsWith("want ") )
 			{
 				if( line.length() < 45 ) throw new HttpException(400, "Corrupted or invalid pack data line");
+				// always capture the SHA (bytes 5..45)
+				wants.add(line.substring(5, 45));
+
 				// first line might include capabilities after the SHA
-				String[] parts = line.split(" ");
-				if( firstLine && parts.length > 2 )
+				if( firstLine )
 				{
-					// check that we have required capabilities
-					boolean hasNoDone = false;
-					boolean hasSideBand = false;
-					boolean hasMultiAck = false;
-					
-					for( String part : parts )
+					String[] parts = line.split(" ");
+					if( parts.length > 2 )
 					{
-						if( part.equals("no-done") ) hasNoDone = true;
-						else if( part.equals("side-band-64k") ) hasSideBand = true;
-						else if( part.equals("multi_ack_detailed") ) hasMultiAck = true;
+						boolean hasNoDone = false;
+						boolean hasSideBand = false;
+						boolean hasMultiAck = false;
+
+						for( int p = 2; p < parts.length; p++ )
+						{
+							if( parts[p].equals("no-done") ) hasNoDone = true;
+							else if( parts[p].equals("side-band-64k") ) hasSideBand = true;
+							else if( parts[p].equals("multi_ack_detailed") ) hasMultiAck = true;
+						}
+
+						if( !hasNoDone || !hasSideBand || !hasMultiAck )
+							throw new HttpException(400, "Missing required capabilities: multi_ack_detailed no-done side-band-64k");
 					}
-					
-					if( !hasNoDone || !hasSideBand || !hasMultiAck )
-						throw new HttpException(400, "Missing required capabilities: multi_ack_detailed no-done side-band-64k");
-					
-					wants.add(parts[1]);
+					firstLine = false;
 				}
-				else if( parts.length == 1 )
-					wants.add(parts[0].substring(5));
-				
-				firstLine = false;
 			}
 			else if( line.startsWith("have ") )
 			{
@@ -324,7 +324,8 @@ public class Protocol
 		}
 
 		// === 2. Check PACK header
-		if( pos + 12 > data.length || 
+		int packStart = pos;
+		if( pos + 12 > data.length ||
 			data[pos] != 'P' || data[pos+1] != 'A' || data[pos+2] != 'C' || data[pos+3] != 'K' )
 			throw new IllegalArgumentException("Missing PACK header");
 
@@ -387,7 +388,7 @@ public class Protocol
 						throw new IllegalArgumentException("truncated deflate stream");
 				}
 
-				pos = compressedStart + inf.getTotalIn();   // exact end of this object’s deflate
+				pos = compressedStart + inf.getTotalIn();   // exact end of this object->s deflate
 
 				String typeStr = null;
 				switch(type)
@@ -413,6 +414,27 @@ public class Protocol
 			catch(Exception e)
 			{
 				throw new IllegalArgumentException("Failed to inflate object: " + e.getMessage(), e);
+			}
+		}
+
+		// === 4. Validate packfile checksum
+		if( pos + 20 <= data.length )
+		{
+			try
+			{
+				MessageDigest md = MessageDigest.getInstance("SHA-1");
+				md.update(data, packStart, pos - packStart);
+				byte[] computed = md.digest();
+				for( int j = 0; j < 20; j++ )
+				{
+					if( computed[j] != data[pos + j] )
+						throw new IllegalArgumentException("Packfile checksum mismatch");
+				}
+				pos += 20;
+			}
+			catch( java.security.NoSuchAlgorithmException e )
+			{
+				throw new RuntimeException("SHA-1 not available", e);
 			}
 		}
 

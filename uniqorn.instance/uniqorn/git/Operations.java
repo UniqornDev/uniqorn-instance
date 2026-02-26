@@ -65,7 +65,7 @@ public class Operations
 					+ "\r\n"
 					+ "This repository is a **bare Git repository** managed by the Uniqorn server.\r\n"
 					+ "Push Java source files here and they are instantly compiled and deployed as live REST endpoints.\r\n"
-					+ "When you push Java source files here, they are **automatically compiled and published as live REST endpoints** — no extra build steps required.\r\n"
+					+ "When you push Java source files here, they are **automatically compiled and published as live REST endpoints** -> no extra build steps required.\r\n"
 					+ "\r\n"
 					+ "## How It Works\r\n"
 					+ "\r\n"
@@ -76,8 +76,8 @@ public class Operations
 					+ "## Rules for File Structure\r\n"
 					+ "\r\n"
 					+ "- **Java sources must be in**: `/src/[workspace]/[name].java`\r\n"
-					+ "- `[workspace]` — acts as the workspace name and **URL prefix** for the endpoint. It cannot contain special characters or subfolders.\r\n"
-					+ "- `[name].java` — any valid Java file name containing the API implementation. The file name is unrelated to the endpoint URL.\r\n"
+					+ "- `[workspace]` -> acts as the workspace name and **URL prefix** for the endpoint. It cannot contain special characters or subfolders.\r\n"
+					+ "- `[name].java` -> any valid Java file name containing the API implementation. The file name is unrelated to the endpoint URL.\r\n"
 					+ "- Files outside `src/` or non-`.java` files are allowed but **will not be published**.\r\n"
 					+ "\r\n"
 					+ "## Notes\r\n"
@@ -112,7 +112,7 @@ public class Operations
 			if( head == null || !head.startsWith("ref: "))
 				throw new IllegalStateException("HEAD is not a symbolic ref: " + head);
 			
-			refs.put("HEAD", store.getString(path + "/refs/heads/" + head.split("/")[2].trim()).trim());
+			refs.put("HEAD", store.getString(path + "/refs/heads/" + Git.headBranch(head)).trim());
 			
 			return refs;
 		}
@@ -223,7 +223,7 @@ public class Operations
 	 * firstCommon = first commit encountered on any wants-path that belongs to the have-commit closure.
 	 * - Treat only commits (and peeled tag targets) as frontier markers.
 	 * - Include tag objects requested, but do not cross into targets that are already in the frontier.
-	 * - Include all tree/subtree/blob objects for any included commit’s tree, unless already in have-object closure.
+	 * - Include all tree/subtree/blob objects for any included commit->s tree, unless already in have-object closure.
 	 */
 	public static Tuple<String, List<Tuple<String, byte[]>>> pull(Storage.Type store, String root, Set<String> wants, Set<String> haves)
 	{
@@ -255,15 +255,9 @@ public class Operations
 				Tuple<String, byte[]> object = Bare.object(store, root, sha);
 				if( object == null || !"commit".equals(object.a) ) continue;
 				
-				for (String line : new String(object.b, StandardCharsets.ISO_8859_1).split("\n"))
+				for( String parent : Bare.parseCommitHeaders(object.b).b )
 				{
-					if( line.startsWith("parent ") && line.length() >= 47 )
-					{
-						String parent = line.substring(7, 47);
-						if( ancestors.add(parent) ) work.push(parent);
-					}
-					else if( line.isEmpty() )
-						break;
+					if( ancestors.add(parent) ) work.push(parent);
 				}
 			}
 			
@@ -298,15 +292,10 @@ public class Operations
 					{
 						// in case of branch that is merged, we can skip haves
 						// so we need to check if this commit is an ancestor of any have
-						
-						String data = new String(object.b, StandardCharsets.ISO_8859_1);
-						for (String line : data.split("\n"))
-						{
-							if( line.startsWith("parent ") && line.length() >= 47 )
-								work.push(line.substring(7, 47));
-							else if (line.startsWith("tree ") && line.length() >= 45)
-								work.push(line.substring(5, 45));
-						}
+
+						Tuple<String, List<String>> h = Bare.parseCommitHeaders(object.b);
+						if( h.a != null ) work.push(h.a);
+						for( String p : h.b ) work.push(p);
 						break;
 					}
 					case "tree":
