@@ -47,7 +47,7 @@ public class Operations
 				+ "\tbare = true\n");
 			store.put(path + "/refs/heads/main", "0000000000000000000000000000000000000000");
 			
-			Bare.commit(store, path, Bare.object(store, path, "tree", new byte[0]), "System", "Initialize repository", "main");
+			Bare.commit(store, path, Bare.object(store, path, "tree", new byte[0]), null, "Initialize repository", "main");
 			
 			String welcome = "```\r\n"
 					+ "888     888 888b    888 8888888 .d88888b.   .d88888b.  8888888b.  888b    888 \r\n"

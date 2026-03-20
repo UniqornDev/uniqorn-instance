@@ -21,7 +21,7 @@ export default {
 	
 	'login.welcome': "Welcome {}",
 	'login.no_access': "Unfortunately you do not have access to this application. Please login with another user.",
-	'login.required': "Authentication required",
+	'login.required': "Authentication required.",
 	'login.login': "Login",
 	'login.error.fetch': "The required information could not be fetched at this time. Please try again or contact the Uniqorn team.",
 	'login.remember': "Remember me",

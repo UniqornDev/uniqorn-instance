@@ -744,7 +744,7 @@ public class Bare
 	 * @param content the file content
 	 * @param branch the target branch (null or empty implies HEAD)
 	 */
-	public static void createFile(String path, byte[] content) { createFile(Git.store(), Git.root(), path, content, "System", "Auto commit", null); }
+	public static void createFile(String path, byte[] content) { createFile(Git.store(), Git.root(), path, content, null, "Auto commit", null); }
 	
 	/**
 	 * Creates a new commit in the specified branch (or HEAD) for the specified file.
@@ -803,6 +803,16 @@ public class Bare
 	{
 		root = Storage.normalize(root);
 		branch = Storage.normalize(branch);
+		
+		// sanitize author
+		if( author != null ) author = author.trim();
+		if( author == null || author.isBlank() )
+			author = "System <system@local>";
+		if( author.indexOf('<') <= 0 || author.indexOf('<') != author.lastIndexOf('<') || 
+			author.indexOf('>') < 0  || author.indexOf('>') != author.lastIndexOf('>') ||
+			author.indexOf('>') < author.indexOf('<') ||  author.indexOf('>') != (author.length() - 1))
+			throw new IllegalStateException("Invalid commit author");
+		
 		synchronized(store)
 		{
 			String latestCommitSha = latestCommit(store, root, branch);
@@ -1061,7 +1071,7 @@ public class Bare
 	 *
 	 * @param path the file or folder path to remove
 	 */
-	public static void remove(String path) { remove(Git.store(), Git.root(), path, "System", "Auto commit", null); }
+	public static void remove(String path) { remove(Git.store(), Git.root(), path, null, "Auto commit", null); }
 	
 	/**
 	 * Removes a file or folder from the specified branch (or HEAD) and creates a new commit reflecting the deletion.
@@ -1205,7 +1215,7 @@ public class Bare
 	 * @param oldPath current path (file or folder)
 	 * @param newPath destination path (must not exist)
 	 */
-	public static void rename(String oldPath, String newPath) { rename(Git.store(), Git.root(), oldPath, newPath, "System", "Auto commit", null); }
+	public static void rename(String oldPath, String newPath) { rename(Git.store(), Git.root(), oldPath, newPath, null, "Auto commit", null); }
 	
 	/**
 	 * Renames (moves) an existing file or folder within the same branch, creating a new commit.

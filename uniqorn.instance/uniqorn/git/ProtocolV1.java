@@ -20,7 +20,7 @@ import aeonics.util.Tuples.Tuple;
 /**
  * Handles wire protocol requests and responses to map to Operations using Smart Http transport.
  */
-public class Protocol
+public class ProtocolV1
 {
 	/**
 	 * Encodes the advertised Git refs according to the Smart HTTP protocol.
@@ -107,29 +107,31 @@ public class Protocol
 	/**
 	 * Decodes a Git upload-pack request to extract the wants and haves.
 	 *
-	 * @param raw the raw request body bytes
+	 * @param body request body decoded as a string
 	 * @return a tuple with Set&lt;want&gt; and Set&lt;have&gt;
 	 */
-	public static Tuple<Set<String>, Set<String>> decodeUploadRequest(byte[] raw)
+	public static Tuple<Set<String>, Set<String>> decodeUploadRequest(String body)
 	{
 		Set<String> wants = new LinkedHashSet<>();
 		Set<String> haves = new LinkedHashSet<>();
 
 		int i = 0;
 		boolean firstLine = true;
-		while( i < raw.length )
+		while( i < body.length() )
 		{
-			if( i + 4 > raw.length ) throw new HttpException(400, "Corrupted or invalid pack data header");
-			int len = Integer.parseInt(new String(raw, i, 4, StandardCharsets.US_ASCII), 16);
+			if( i + 4 > body.length() ) throw new HttpException(400, "Corrupted or invalid pack data header");
+			int len = Integer.parseInt(body.substring(i, i + 4), 16);
 			if( len == 0 ) { i += 4; continue; } // flush packet
-			if( i + len > raw.length ) throw new HttpException(400, "Corrupted or invalid pack data length");
+			if( i + len > body.length() ) throw new HttpException(400, "Corrupted or invalid pack data length");
 
-			String line = new String(raw, i + 4, len - 4, StandardCharsets.UTF_8).trim();
+			String line = body.substring(i + 4, i + len).trim();
 			if( line.startsWith("want ") )
 			{
-				if( line.length() < 45 ) throw new HttpException(400, "Corrupted or invalid pack data line");
-				// always capture the SHA (bytes 5..45)
-				wants.add(line.substring(5, 45));
+				int shaEnd = line.indexOf(' ', 5);
+				if( shaEnd < 0 ) shaEnd = line.length();
+				if( shaEnd - 5 < 40 ) throw new HttpException(400, "Corrupted or invalid pack data line");
+				// always capture the SHA
+				wants.add(line.substring(5, shaEnd));
 
 				// first line might include capabilities after the SHA
 				if( firstLine )
@@ -156,8 +158,10 @@ public class Protocol
 			}
 			else if( line.startsWith("have ") )
 			{
-				if( line.length() < 45 ) throw new HttpException(400, "Corrupted or invalid pack data line");
-				haves.add(line.substring(5, 45));
+				int shaEnd = line.indexOf(' ', 5);
+				if( shaEnd < 0 ) shaEnd = line.length();
+				if( shaEnd - 5 < 40 ) throw new HttpException(400, "Corrupted or invalid pack data line");
+				haves.add(line.substring(5, shaEnd));
 			}
 			else if( line.equals("done") )
 			{

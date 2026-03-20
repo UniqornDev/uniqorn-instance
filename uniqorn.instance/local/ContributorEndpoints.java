@@ -36,7 +36,6 @@ import uniqorn.git.Git;
 import uniqorn.git.Bare;
 import uniqorn.git.Operations;
 import uniqorn.git.Sync;
-import uniqorn.git.Protocol;
 import uniqorn.git.GitEndpoint;
 
 /**

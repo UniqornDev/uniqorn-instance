@@ -26,7 +26,8 @@ import uniqorn.git.Git;
 import uniqorn.git.Bare;
 import uniqorn.git.Operations;
 import uniqorn.git.Sync;
-import uniqorn.git.Protocol;
+import uniqorn.git.ProtocolV1;
+import uniqorn.git.ProtocolV2;
 
 @SuppressWarnings("unused")
 public class GitEndpoints
@@ -81,14 +82,24 @@ public class GitEndpoints
 				
 				if( !data.asString("service").equals("git-upload-pack") && !data.asString("service").equals("git-receive-pack") )
 					throw new HttpException(400, "Invalid service request");
-				
-				Map<String, String> refs = Operations.refs(
-					store, 
-					Git.root()
-					);
 
-				byte[] pack = Protocol.encodeRefsResponse(data.asString("service"), refs);
-				
+				String gitProtocol = request.content().get("headers").asString("git-protocol");
+				boolean isV2 = gitProtocol != null && gitProtocol.contains("version=2");
+
+				byte[] pack;
+				if( isV2 && data.asString("service").equals("git-upload-pack") )
+				{
+					pack = ProtocolV2.encodeCapabilityAdvertisement();
+				}
+				else
+				{
+					Map<String, String> refs = Operations.refs(
+						store,
+						Git.root()
+						);
+					pack = ProtocolV1.encodeRefsResponse(data.asString("service"), refs);
+				}
+
 				return Data.map()
 					.put("isHttpResponse", true)
 					.put("code", 200)
@@ -97,7 +108,7 @@ public class GitEndpoints
 					.put("mime", data.asString("service").equals("git-upload-pack") ? "application/x-git-upload-pack-advertisement" : "application/x-git-receive-pack-advertisement");
 			}
 		})
-		.url("/git/info/refs")
+		.url(ROOT + "/info/refs")
 		.method("GET")
 		;
 	
@@ -139,29 +150,75 @@ public class GitEndpoints
 				{
 					if( !user.hasRole(Constants.ROLE_CONTRIBUTOR) && !user.hasRole(Constants.ROLE_MANAGER) )
 						throw new HttpException(403, "Invalid role");
-					
+
 					if( !request.content().get("headers").asString("content-type").equals("application/x-git-upload-pack-request") )
 						throw new HttpException(400, "Invalid mime type");
-					
-					byte[] upload = request.content().get("body").asString().getBytes(StandardCharsets.ISO_8859_1);
-					
-					Tuple<Set<String>, Set<String>> list = Protocol.decodeUploadRequest(upload);
-					
-					Tuple<String, List<Tuple<String, byte[]>>> objects = Operations.pull(
-						store, 
-						Git.root(),
-						list.a,
-						list.b);
-					
-					pack = Protocol.encodeUploadResponse(objects);
+
+					String upload = request.content().get("body").asString();
+
+					String gitProtocol = request.content().get("headers").asString("git-protocol");
+					boolean isV2 = gitProtocol != null && gitProtocol.contains("version=2");
+
+					if( isV2 )
+					{
+						String command = ProtocolV2.parseCommand(upload);
+						if( "ls-refs".equals(command) )
+						{
+							Tuple<Boolean, Tuple<Boolean, List<String>>> args = ProtocolV2.decodeLsRefsRequest(upload);
+							boolean symrefs = args.a;
+							boolean peelArg = args.b.a;
+							List<String> prefixes = args.b.b;
+
+							Map<String, String> refs = Operations.refs(store, Git.root());
+							String head = store.getString(Git.root() + "/HEAD");
+							if( head == null || !head.startsWith("ref: refs/heads/") )
+								throw new HttpException(400, "Repository HEAD is not a valid symbolic ref");
+							String headBranch = head.substring("ref: refs/heads/".length()).trim();
+
+							pack = ProtocolV2.encodeLsRefsResponse(refs, symrefs, peelArg, prefixes, headBranch);
+						}
+						else if( "fetch".equals(command) )
+						{
+							Tuple<Tuple<Set<String>, Set<String>>, Tuple<Boolean, Set<String>>> fetchArgs = ProtocolV2.decodeFetchRequest(upload);
+
+							Set<String> wants = fetchArgs.a.a;
+							Set<String> haves = fetchArgs.a.b;
+							boolean done = fetchArgs.b.a;
+							boolean noProgress = fetchArgs.b.b.contains("no-progress");
+
+							Tuple<String, List<Tuple<String, byte[]>>> objects = Operations.pull(
+								store,
+								Git.root(),
+								wants,
+								haves);
+
+							pack = ProtocolV2.encodeFetchResponse(objects, done, noProgress);
+						}
+						else
+						{
+							throw new HttpException(400, "Unknown or unsupported v2 command: " + command);
+						}
+					}
+					else
+					{
+						Tuple<Set<String>, Set<String>> list = ProtocolV1.decodeUploadRequest(upload);
+
+						Tuple<String, List<Tuple<String, byte[]>>> objects = Operations.pull(
+							store,
+							Git.root(),
+							list.a,
+							list.b);
+
+						pack = ProtocolV1.encodeUploadResponse(objects);
+					}
 				}
 				catch(Exception e)
 				{
 					Manager.of(Logger.class).info(Git.class, e);
 					try( ByteArrayOutputStream out = new ByteArrayOutputStream() )
 					{
-						Protocol.writePktLine(out, "ERR " + (e instanceof HttpException ? ((HttpException)e).data : e.getMessage()));
-						Protocol.writeFlush(out);
+						ProtocolV1.writePktLine(out, "ERR " + (e instanceof HttpException ? ((HttpException)e).data : e.getMessage()));
+						ProtocolV1.writeFlush(out);
 						pack = out.toByteArray();
 					}
 					catch (IOException x){ /* this never happens */ }
@@ -175,7 +232,7 @@ public class GitEndpoints
 					.put("mime", "application/x-git-upload-pack-result");
 			}
 		})
-		.url("/git/git-upload-pack")
+		.url(ROOT + "/git-upload-pack")
 		.method("POST")
 		;
 
@@ -224,7 +281,7 @@ public class GitEndpoints
 					
 					byte[] receive = request.content().get("body").asString().getBytes(StandardCharsets.ISO_8859_1);
 					
-					Tuple<Map<String, Tuple<String, String>>, List<Tuple<String, byte[]>>> list = Protocol.decodeReceiveRequest(receive);
+					Tuple<Map<String, Tuple<String, String>>, List<Tuple<String, byte[]>>> list = ProtocolV1.decodeReceiveRequest(receive);
 					Map<String, Tuple<String, String>> refs = list.a;
 					List<Tuple<String, byte[]>> objects = list.b;
 					
@@ -249,12 +306,12 @@ public class GitEndpoints
 							main.b));
 					}
 					
-					response = Protocol.encodeReceiveResponse(refs, status);
+					response = ProtocolV1.encodeReceiveResponse(refs, status);
 				}
 				catch(Exception e)
 				{
 					Manager.of(Logger.class).info(Git.class, e);
-					response = Protocol.encodeReceiveError((e instanceof HttpException ? ((HttpException)e).data.toString() : e.getMessage()));
+					response = ProtocolV1.encodeReceiveError((e instanceof HttpException ? ((HttpException)e).data.toString() : e.getMessage()));
 				}
 				
 				return Data.map()

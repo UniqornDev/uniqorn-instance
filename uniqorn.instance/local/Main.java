@@ -296,7 +296,8 @@ public class Main extends Plugin
 			});
 		}
 		
-		Sync.resync();
+		try { Sync.resync(); }
+		catch(Exception e) { /* ignore */ }
 	}
 	
 	private void setupMetrics()
