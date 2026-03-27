@@ -3,8 +3,11 @@ package local;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
@@ -61,6 +64,7 @@ public class ContributorEndpoints
 		_User.register();
 		_Storage.register();
 		_Database.register();
+		_Explorer.register();
 	}
 	
 	// ========================================
@@ -1577,6 +1581,643 @@ public class ContributorEndpoints
 				}
 			})
 			.url(ROOT + "/database/{id}")
+			.method("DELETE")
+			;
+	}
+
+	// ========================================
+	//
+	// EXPLORER
+	//
+	// ========================================
+
+	private static class _Explorer
+	{
+		private static void register() { }
+
+		// --- Storage browsing ---
+
+		private static final Endpoint.Rest.Type storageTree = new Endpoint.Rest() { }
+			.template()
+			.summary("Browse storage tree")
+			.description("This endpoint lists the contents of a storage directory")
+			.add(new Parameter("id")
+				.summary("Id")
+				.description("The storage id")
+				.format(Parameter.Format.TEXT)
+				.rule(Parameter.Rule.ID)
+				.optional(false))
+			.add(new Parameter("path")
+				.summary("Path")
+				.description("The directory path to list")
+				.format(Parameter.Format.TEXT)
+				.optional(true)
+				.defaultValue(""))
+			.create()
+			.<Rest.Type>cast()
+			.process(data ->
+			{
+				Storage.Type s = Registry.of(Storage.class).get(data.asString("id"));
+				if( s == null || !s.type().startsWith("uniqorn.storage.") ) throw new HttpException(404, "Unknown storage");
+
+				Collection<String> entries = s.tree(Storage.normalize(data.asString("path")));
+				Data list = Data.list();
+				for( String entry : entries )
+				{
+					list.add(entry);
+				}
+				return list;
+			})
+			.url(ROOT + "/storage/{id}/tree")
+			.method("GET")
+			;
+
+		private static final Endpoint.Rest.Type storageFileGet = new Endpoint.Rest() { }
+			.template()
+			.summary("Get storage file")
+			.description("This endpoint downloads a file from a storage")
+			.add(new Parameter("id")
+				.summary("Id")
+				.description("The storage id")
+				.format(Parameter.Format.TEXT)
+				.rule(Parameter.Rule.ID)
+				.optional(false))
+			.add(new Parameter("path")
+				.summary("Path")
+				.description("The file path")
+				.format(Parameter.Format.TEXT)
+				.optional(false))
+			.create()
+			.<Rest.Type>cast()
+			.process(data ->
+			{
+				Storage.Type s = Registry.of(Storage.class).get(data.asString("id"));
+				if( s == null || !s.type().startsWith("uniqorn.storage.") ) throw new HttpException(404, "Unknown storage");
+
+				String normalized = Storage.normalize(data.asString("path"));
+				byte[] bytes = s.get(normalized);
+				if( bytes == null ) throw new HttpException(404, "File not found");
+
+				String filename = normalized.contains("/") ? normalized.substring(normalized.lastIndexOf('/') + 1) : normalized;
+				filename = filename.replaceAll("[\"\\\\\\r\\n]", "_");
+				return Data.map()
+					.put("isHttpResponse", true)
+					.put("code", 200)
+					.put("body", new String(bytes, StandardCharsets.ISO_8859_1))
+					.put("mime", "application/octet-stream")
+					.put("headers", Data.map()
+						.put("Content-Disposition", "attachment; filename=\"" + filename + "\"")
+						.put("content-encoding", null));
+			})
+			.url(ROOT + "/storage/{id}/file")
+			.method("GET")
+			;
+
+		private static final Endpoint.Rest.Type storageFilePut = new Endpoint.Rest() { }
+			.template()
+			.summary("Upload storage file")
+			.description("This endpoint uploads a file to a storage")
+			.add(new Parameter("id")
+				.summary("Id")
+				.description("The storage id")
+				.format(Parameter.Format.TEXT)
+				.rule(Parameter.Rule.ID)
+				.optional(false))
+			.add(new Parameter("path")
+				.summary("Path")
+				.description("The file path")
+				.format(Parameter.Format.TEXT)
+				.optional(false))
+			.add(new Parameter("file")
+				.summary("File")
+				.description("The file content")
+				.format(Parameter.Format.TEXT)
+				.optional(false))
+			.create()
+			.<Rest.Type>cast()
+			.process(data ->
+			{
+				Storage.Type s = Registry.of(Storage.class).get(data.asString("id"));
+				if( s == null || !s.type().startsWith("uniqorn.storage.") ) throw new HttpException(404, "Unknown storage");
+
+				byte[] content;
+				if( data.isMap("file") )
+					content = data.get("file").asString("content").getBytes(StandardCharsets.ISO_8859_1);
+				else
+					content = data.asString("file").getBytes(StandardCharsets.ISO_8859_1);
+				s.put(Storage.normalize(data.asString("path")), content);
+				return Data.map().put("success", true);
+			})
+			.url(ROOT + "/storage/{id}/file")
+			.method("POST")
+			;
+
+		private static final Endpoint.Rest.Type storageFileDelete = new Endpoint.Rest() { }
+			.template()
+			.summary("Delete storage file")
+			.description("This endpoint removes a file from a storage")
+			.add(new Parameter("id")
+				.summary("Id")
+				.description("The storage id")
+				.format(Parameter.Format.TEXT)
+				.rule(Parameter.Rule.ID)
+				.optional(false))
+			.add(new Parameter("path")
+				.summary("Path")
+				.description("The file path")
+				.format(Parameter.Format.TEXT)
+				.optional(false))
+			.create()
+			.<Rest.Type>cast()
+			.process(data ->
+			{
+				Storage.Type s = Registry.of(Storage.class).get(data.asString("id"));
+				if( s == null || !s.type().startsWith("uniqorn.storage.") ) throw new HttpException(404, "Unknown storage");
+
+				s.remove(Storage.normalize(data.asString("path")));
+				return Data.map().put("success", true);
+			})
+			.url(ROOT + "/storage/{id}/file")
+			.method("DELETE")
+			;
+
+		// --- Database browsing ---
+
+		private static final Endpoint.Rest.Type databaseTables = new Endpoint.Rest() { }
+			.template()
+			.summary("List database tables")
+			.description("This endpoint returns the list of tables in a database")
+			.add(new Parameter("id")
+				.summary("Id")
+				.description("The database id")
+				.format(Parameter.Format.TEXT)
+				.rule(Parameter.Rule.ID)
+				.optional(false))
+			.create()
+			.<Rest.Type>cast()
+			.process(data ->
+			{
+				Database.Type d = Registry.of(Database.class).get(data.asString("id"));
+				if( d == null || !d.type().startsWith("uniqorn.database.") ) throw new HttpException(404, "Unknown database");
+
+				return d.tables();
+			})
+			.url(ROOT + "/database/{id}/tables")
+			.method("GET")
+			;
+
+		private static final Endpoint.Rest.Type databaseColumns = new Endpoint.Rest() { }
+			.template()
+			.summary("Get table columns")
+			.description("This endpoint returns the column definitions for a specific table")
+			.add(new Parameter("id")
+				.summary("Id")
+				.description("The database id")
+				.format(Parameter.Format.TEXT)
+				.rule(Parameter.Rule.ID)
+				.optional(false))
+			.add(new Parameter("table")
+				.summary("Table")
+				.description("The table name")
+				.format(Parameter.Format.TEXT)
+				.optional(false))
+			.create()
+			.<Rest.Type>cast()
+			.process(data ->
+			{
+				Database.Type d = Registry.of(Database.class).get(data.asString("id"));
+				if( d == null || !d.type().startsWith("uniqorn.database.") ) throw new HttpException(404, "Unknown database");
+
+				return d.columns(data.asString("table"));
+			})
+			.url(ROOT + "/database/{id}/columns")
+			.method("GET")
+			;
+
+		private static final Endpoint.Rest.Type databaseQuery = new Endpoint.Rest() { }
+			.template()
+			.summary("Query database table")
+			.description("This endpoint queries a database table with optional filters, sorting and pagination")
+			.add(new Parameter("id")
+				.summary("Id")
+				.description("The database id")
+				.format(Parameter.Format.TEXT)
+				.rule(Parameter.Rule.ID)
+				.optional(false))
+			.add(new Parameter("table")
+				.summary("Table")
+				.description("The table name to query")
+				.format(Parameter.Format.TEXT)
+				.optional(false))
+			.add(new Parameter("filters")
+				.summary("Filters")
+				.description("A list of filter objects with column, op, and value properties")
+				.format(Parameter.Format.JSON)
+				.rule(Parameter.Rule.JSON_LIST)
+				.optional(true))
+			.add(new Parameter("orderBy")
+				.summary("Order by")
+				.description("The column name to sort by")
+				.format(Parameter.Format.TEXT)
+				.optional(true))
+			.add(new Parameter("orderDir")
+				.summary("Order direction")
+				.description("The sort direction: ASC or DESC")
+				.format(Parameter.Format.TEXT)
+				.optional(true))
+			.create()
+			.<Rest.Type>cast()
+			.process(data ->
+			{
+				Database.Type d = Registry.of(Database.class).get(data.asString("id"));
+				if( d == null || !d.type().startsWith("uniqorn.database.") ) throw new HttpException(404, "Unknown database");
+
+				// get schema and validate table (case-insensitive)
+				Data schema = d.schema();
+				String requestedTable = data.asString("table");
+				String tableName = null;
+				Data tableSchema = null;
+				for( Data t : schema )
+				{
+					if( t.asString("name").equalsIgnoreCase(requestedTable) )
+					{
+						tableName = t.asString("name");
+						tableSchema = t;
+						break;
+					}
+				}
+				if( tableSchema == null ) throw new HttpException(400, "Unknown table: " + requestedTable);
+
+				// collect valid column names (lowercase key -> canonical name)
+				java.util.Map<String, String> columnMap = new java.util.HashMap<>();
+				for( Data col : tableSchema.get("columns") )
+					columnMap.put(col.asString("name").toLowerCase(), col.asString("name"));
+
+				// build WHERE clause
+				StringBuilder where = new StringBuilder();
+				List<Object> params = new ArrayList<>();
+
+				if( !data.isEmpty("filters") )
+				{
+					Set<String> allowedOps = Set.of("=", "!=", "<", ">", "<=", ">=", "LIKE", "IS NULL", "IS NOT NULL");
+					for( Data filter : data.get("filters") )
+					{
+						String canonical = columnMap.get(filter.asString("column").toLowerCase());
+						String op = filter.asString("op");
+
+						if( canonical == null ) throw new HttpException(400, "Unknown column: " + filter.asString("column"));
+						if( !allowedOps.contains(op) ) throw new HttpException(400, "Invalid operator: " + op);
+
+						if( where.length() > 0 ) where.append(" AND ");
+
+						if( "IS NULL".equals(op) || "IS NOT NULL".equals(op) )
+						{
+							where.append(canonical).append(" ").append(op);
+						}
+						else
+						{
+							where.append(canonical).append(" ").append(op).append(" ?");
+							params.add(filter.asString("value"));
+						}
+					}
+				}
+
+				String whereClause = where.length() > 0 ? " WHERE " + where.toString() : "";
+
+				// build ORDER BY
+				String orderClause = "";
+				if( !data.isEmpty("orderBy") )
+				{
+					String canonical = columnMap.get(data.asString("orderBy").toLowerCase());
+					if( canonical == null ) throw new HttpException(400, "Unknown order column: " + data.asString("orderBy"));
+					String dir = data.isEmpty("orderDir") ? "ASC" : data.asString("orderDir");
+					if( !"ASC".equals(dir) && !"DESC".equals(dir) ) dir = "ASC";
+					orderClause = " ORDER BY " + canonical + " " + dir;
+				}
+
+				// data query
+				Data rows = d.query("SELECT * FROM " + tableName + whereClause + orderClause, params.toArray());
+
+				return Data.map().put("rows", rows).put("total", rows.size());
+			})
+			.url(ROOT + "/database/{id}/query")
+			.method("POST")
+			;
+
+		private static final Endpoint.Rest.Type databaseInsertRow = new Endpoint.Rest() { }
+			.template()
+			.summary("Insert row")
+			.description("This endpoint inserts a row into a database table")
+			.add(new Parameter("id")
+				.summary("Id")
+				.description("The database id")
+				.format(Parameter.Format.TEXT)
+				.rule(Parameter.Rule.ID)
+				.optional(false))
+			.add(new Parameter("table")
+				.summary("Table")
+				.description("The table name")
+				.format(Parameter.Format.TEXT)
+				.optional(false))
+			.add(new Parameter("values")
+				.summary("Values")
+				.description("The column values as a JSON map")
+				.format(Parameter.Format.JSON)
+				.rule(Parameter.Rule.JSON_MAP)
+				.optional(false))
+			.create()
+			.<Rest.Type>cast()
+			.process(data ->
+			{
+				Database.Type d = Registry.of(Database.class).get(data.asString("id"));
+				if( d == null || !d.type().startsWith("uniqorn.database.") ) throw new HttpException(404, "Unknown database");
+
+				Data schema = d.schema();
+				String requestedTable = data.asString("table");
+				String tableName = null;
+				Data tableSchema = null;
+				for( Data t : schema )
+				{
+					if( t.asString("name").equalsIgnoreCase(requestedTable) ) { tableName = t.asString("name"); tableSchema = t; break; }
+				}
+				if( tableSchema == null ) throw new HttpException(400, "Unknown table: " + requestedTable);
+
+				java.util.Map<String, String> columnMap = new java.util.HashMap<>();
+				for( Data col : tableSchema.get("columns") )
+					columnMap.put(col.asString("name").toLowerCase(), col.asString("name"));
+
+				Data values = data.get("values");
+				StringBuilder cols = new StringBuilder();
+				StringBuilder placeholders = new StringBuilder();
+				List<Object> params = new ArrayList<>();
+
+				for( Map.Entry<String, Data> entry : values.entrySet() )
+				{
+					String canonical = columnMap.get(entry.getKey().toLowerCase());
+					if( canonical == null ) throw new HttpException(400, "Unknown column: " + entry.getKey());
+					if( cols.length() > 0 ) { cols.append(", "); placeholders.append(", "); }
+					cols.append(canonical);
+					placeholders.append("?");
+					params.add(entry.getValue().isNull() ? null : entry.getValue().asString());
+				}
+
+				if( params.isEmpty() ) throw new HttpException(400, "No values provided");
+
+				d.query("INSERT INTO " + tableName + " (" + cols + ") VALUES (" + placeholders + ")", params.toArray());
+				return Data.map().put("success", true);
+			})
+			.url(ROOT + "/database/{id}/row")
+			.method("POST")
+			;
+
+		private static final Endpoint.Rest.Type databaseUpdateRow = new Endpoint.Rest() { }
+			.template()
+			.summary("Update row")
+			.description("This endpoint updates a row in a database table by primary key")
+			.add(new Parameter("id")
+				.summary("Id")
+				.description("The database id")
+				.format(Parameter.Format.TEXT)
+				.rule(Parameter.Rule.ID)
+				.optional(false))
+			.add(new Parameter("table")
+				.summary("Table")
+				.description("The table name")
+				.format(Parameter.Format.TEXT)
+				.optional(false))
+			.add(new Parameter("values")
+				.summary("Values")
+				.description("The column values to update as a JSON map")
+				.format(Parameter.Format.JSON)
+				.rule(Parameter.Rule.JSON_MAP)
+				.optional(false))
+			.add(new Parameter("keys")
+				.summary("Keys")
+				.description("The primary key values to identify the row as a JSON map")
+				.format(Parameter.Format.JSON)
+				.rule(Parameter.Rule.JSON_MAP)
+				.optional(false))
+			.create()
+			.<Rest.Type>cast()
+			.process(data ->
+			{
+				Database.Type d = Registry.of(Database.class).get(data.asString("id"));
+				if( d == null || !d.type().startsWith("uniqorn.database.") ) throw new HttpException(404, "Unknown database");
+
+				Data schema = d.schema();
+				String requestedTable = data.asString("table");
+				String tableName = null;
+				Data tableSchema = null;
+				for( Data t : schema )
+				{
+					if( t.asString("name").equalsIgnoreCase(requestedTable) ) { tableName = t.asString("name"); tableSchema = t; break; }
+				}
+				if( tableSchema == null ) throw new HttpException(400, "Unknown table: " + requestedTable);
+
+				java.util.Map<String, String> columnMap = new java.util.HashMap<>();
+				java.util.Map<String, String> primaryMap = new java.util.HashMap<>();
+				for( Data col : tableSchema.get("columns") )
+				{
+					columnMap.put(col.asString("name").toLowerCase(), col.asString("name"));
+					if( col.asBool("primary") ) primaryMap.put(col.asString("name").toLowerCase(), col.asString("name"));
+				}
+
+				// Build SET clause
+				Data values = data.get("values");
+				StringBuilder set = new StringBuilder();
+				List<Object> params = new ArrayList<>();
+
+				for( Map.Entry<String, Data> entry : values.entrySet() )
+				{
+					String canonical = columnMap.get(entry.getKey().toLowerCase());
+					if( canonical == null ) throw new HttpException(400, "Unknown column: " + entry.getKey());
+					if( set.length() > 0 ) set.append(", ");
+					set.append(canonical).append(" = ?");
+					params.add(entry.getValue().isNull() ? null : entry.getValue().asString());
+				}
+
+				if( params.isEmpty() ) throw new HttpException(400, "No values provided");
+
+				// Build WHERE clause from primary keys
+				Data keys = data.get("keys");
+				StringBuilder where = new StringBuilder();
+
+				for( Map.Entry<String, Data> entry : keys.entrySet() )
+				{
+					String canonical = primaryMap.get(entry.getKey().toLowerCase());
+					if( canonical == null ) throw new HttpException(400, "Invalid key column: " + entry.getKey());
+					if( where.length() > 0 ) where.append(" AND ");
+					where.append(canonical).append(" = ?");
+					params.add(entry.getValue().isNull() ? null : entry.getValue().asString());
+				}
+
+				if( where.length() == 0 ) throw new HttpException(400, "No primary key provided");
+
+				d.query("UPDATE " + tableName + " SET " + set + " WHERE " + where, params.toArray());
+				return Data.map().put("success", true);
+			})
+			.url(ROOT + "/database/{id}/row")
+			.method("PUT")
+			;
+
+		private static final Endpoint.Rest.Type databaseDeleteRow = new Endpoint.Rest() { }
+			.template()
+			.summary("Delete row")
+			.description("This endpoint deletes a row from a database table by primary key")
+			.add(new Parameter("id")
+				.summary("Id")
+				.description("The database id")
+				.format(Parameter.Format.TEXT)
+				.rule(Parameter.Rule.ID)
+				.optional(false))
+			.add(new Parameter("table")
+				.summary("Table")
+				.description("The table name")
+				.format(Parameter.Format.TEXT)
+				.optional(false))
+			.add(new Parameter("keys")
+				.summary("Keys")
+				.description("The primary key values to identify the row as a JSON map")
+				.format(Parameter.Format.JSON)
+				.rule(Parameter.Rule.JSON_MAP)
+				.optional(false))
+			.create()
+			.<Rest.Type>cast()
+			.process(data ->
+			{
+				Database.Type d = Registry.of(Database.class).get(data.asString("id"));
+				if( d == null || !d.type().startsWith("uniqorn.database.") ) throw new HttpException(404, "Unknown database");
+
+				Data schema = d.schema();
+				String requestedTable = data.asString("table");
+				String tableName = null;
+				Data tableSchema = null;
+				for( Data t : schema )
+				{
+					if( t.asString("name").equalsIgnoreCase(requestedTable) ) { tableName = t.asString("name"); tableSchema = t; break; }
+				}
+				if( tableSchema == null ) throw new HttpException(400, "Unknown table: " + requestedTable);
+
+				java.util.Map<String, String> primaryMap = new java.util.HashMap<>();
+				for( Data col : tableSchema.get("columns") )
+					if( col.asBool("primary") ) primaryMap.put(col.asString("name").toLowerCase(), col.asString("name"));
+
+				Data keys = data.get("keys");
+				StringBuilder where = new StringBuilder();
+				List<Object> params = new ArrayList<>();
+
+				for( Map.Entry<String, Data> entry : keys.entrySet() )
+				{
+					String canonical = primaryMap.get(entry.getKey().toLowerCase());
+					if( canonical == null ) throw new HttpException(400, "Invalid key column: " + entry.getKey());
+					if( where.length() > 0 ) where.append(" AND ");
+					where.append(canonical).append(" = ?");
+					params.add(entry.getValue().isNull() ? null : entry.getValue().asString());
+				}
+
+				if( where.length() == 0 ) throw new HttpException(400, "No primary key provided");
+
+				d.query("DELETE FROM " + tableName + " WHERE " + where, params.toArray());
+				return Data.map().put("success", true);
+			})
+			.url(ROOT + "/database/{id}/row")
+			.method("DELETE")
+			;
+
+		private static final Endpoint.Rest.Type databaseExecute = new Endpoint.Rest() { }
+			.template()
+			.summary("Execute SQL")
+			.description("This endpoint executes a raw SQL query on a database. Requires manager role.")
+			.add(new Parameter("id")
+				.summary("Id")
+				.description("The database id")
+				.format(Parameter.Format.TEXT)
+				.rule(Parameter.Rule.ID)
+				.optional(false))
+			.add(new Parameter("sql")
+				.summary("SQL")
+				.description("The SQL query to execute")
+				.format(Parameter.Format.TEXT)
+				.optional(false)
+				.max(10000))
+			.create()
+			.<Rest.Type>cast()
+			.before((data, user) ->
+			{
+				if( !user.hasRole(Constants.ROLE_MANAGER) )
+					throw new HttpException(403, "Manager role required");
+			})
+			.process(data ->
+			{
+				Database.Type d = Registry.of(Database.class).get(data.asString("id"));
+				if( d == null || !d.type().startsWith("uniqorn.database.") ) throw new HttpException(404, "Unknown database");
+
+				try
+				{
+					Data result = d.query(data.asString("sql"));
+					return Data.map().put("result", result);
+				}
+				catch(Exception e)
+				{
+					return Data.map().put("error", e.getMessage());
+				}
+			})
+			.url(ROOT + "/database/{id}/execute")
+			.method("POST")
+			;
+
+		private static final Endpoint.Rest.Type databaseDropTable = new Endpoint.Rest() { }
+			.template()
+			.summary("Drop table")
+			.description("This endpoint drops a table from a database. Requires manager role.")
+			.add(new Parameter("id")
+				.summary("Id")
+				.description("The database id")
+				.format(Parameter.Format.TEXT)
+				.rule(Parameter.Rule.ID)
+				.optional(false))
+			.add(new Parameter("table")
+				.summary("Table")
+				.description("The table name to drop")
+				.format(Parameter.Format.TEXT)
+				.optional(false))
+			.create()
+			.<Rest.Type>cast()
+			.before((data, user) ->
+			{
+				if( !user.hasRole(Constants.ROLE_MANAGER) )
+					throw new HttpException(403, "Manager role required");
+			})
+			.process(data ->
+			{
+				Database.Type d = Registry.of(Database.class).get(data.asString("id"));
+				if( d == null || !d.type().startsWith("uniqorn.database.") ) throw new HttpException(404, "Unknown database");
+
+				// Validate table exists in schema (case-insensitive)
+				Data schema = d.schema();
+				String requestedTable = data.asString("table");
+				String tableName = null;
+				for( Data t : schema )
+				{
+					if( t.asString("name").equalsIgnoreCase(requestedTable) )
+					{
+						tableName = t.asString("name");
+						break;
+					}
+				}
+				if( tableName == null ) throw new HttpException(400, "Unknown table: " + requestedTable);
+
+				try
+				{
+					d.query("DROP TABLE " + tableName);
+					return Data.map().put("success", true);
+				}
+				catch(Exception e)
+				{
+					throw new HttpException(500, e.getMessage());
+				}
+			})
+			.url(ROOT + "/database/{id}/table")
 			.method("DELETE")
 			;
 	}

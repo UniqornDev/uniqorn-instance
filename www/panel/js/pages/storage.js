@@ -1,5 +1,6 @@
 import { Page, Node, Ajax, Translator, Notify, Modal } from 'core';
 import { css, safeHtml, config } from 'core';
+import { open as openExplorer } from './explorer.js';
 css('storage');
 
 class StoragePage extends Page
@@ -30,7 +31,10 @@ class StoragePage extends Page
 					Node.span(Translator.get('storage.file.add'))]),
 				Node.button({className: 'raised', click: (e) => { e.preventDefault(); self.addDatabase(); }}, [
 					Node.span({className: 'icon'}, 'database'),
-					Node.span(Translator.get('storage.database.add'))])
+					Node.span(Translator.get('storage.database.add'))]),
+				Node.button({className: 'raised', click: (e) => { e.preventDefault(); if( self.storages && self.databases ) openExplorer(self.storages, self.databases); }}, [
+					Node.span({className: 'icon'}, 'explore'),
+					Node.span(Translator.get('storage.explorer'))])
 			])
 		);
 
