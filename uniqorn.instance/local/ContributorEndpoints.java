@@ -35,11 +35,11 @@ import aeonics.util.StringUtils;
 import aeonics.util.Tuples.Quadruple;
 import aeonics.util.Tuples.Tuple;
 import uniqorn.*;
-import uniqorn.git.Git;
-import uniqorn.git.Bare;
-import uniqorn.git.Operations;
+import aeonics.git.Bare;
+import aeonics.git.Git;
+import aeonics.git.GitRepo;
+import aeonics.git.Operations;
 import uniqorn.git.Sync;
-import uniqorn.git.GitEndpoint;
 
 /**
  * This class regroups all the local-instance apis
@@ -48,8 +48,10 @@ import uniqorn.git.GitEndpoint;
 public class ContributorEndpoints
 {
 	static final String ROOT = "/api/contributor";
-	
+
 	private ContributorEndpoints() { /* no instances */ }
+
+	private static GitRepo.Type repo() { return Registry.of(GitRepo.class).get("uniqorn"); }
 	
 	public static void register()
 	{
@@ -180,11 +182,11 @@ public class ContributorEndpoints
 						.add(Data.map()
 							.put("name", "consumers")
 							.put("max", Manager.of(Config.class).get(Api.class, "consumers"))
-							.put("current", Registry.of(User.class).filter(u -> u.hasRole(Constants.ROLE_CONSUMER)).size()))
+							.put("current", Registry.of(User.class).filter(u -> u.hasRole(Uniqorn.ROLE_CONSUMER)).size()))
 						.add(Data.map()
 							.put("name", "users")
 							.put("max", Manager.of(Config.class).get(Api.class, "users"))
-							.put("current", Registry.of(User.class).filter(u -> u.hasRole(Constants.ROLE_CONTRIBUTOR) || u.hasRole(Constants.ROLE_MANAGER)).size()))
+							.put("current", Registry.of(User.class).filter(u -> u.hasRole(Uniqorn.ROLE_CONTRIBUTOR) || u.hasRole(Uniqorn.ROLE_MANAGER)).size()))
 						.add(Data.map()
 							.put("name", "groups")
 							.put("max", Manager.of(Config.class).get(Api.class, "groups"))
@@ -248,7 +250,7 @@ public class ContributorEndpoints
 			.<Endpoint.Websocket.Type>cast()
 			.before((data, user) ->
 			{
-				if( !user.hasRole(Constants.ROLE_CONTRIBUTOR) && !user.hasRole(Constants.ROLE_MANAGER) )
+				if( !user.hasRole(Uniqorn.ROLE_CONTRIBUTOR) && !user.hasRole(Uniqorn.ROLE_MANAGER) )
 					throw new HttpException(403);
 				if( Manager.of(Config.class).get(Api.class, "plan").asString().equals(Constants.PLAN_TRIAL) )
 					throw new HttpException(429, "Not available in current plan");
@@ -283,7 +285,7 @@ public class ContributorEndpoints
 			.<Endpoint.Websocket.Type>cast()
 			.before((data, user) ->
 			{
-				if( !user.hasRole(Constants.ROLE_CONTRIBUTOR) && !user.hasRole(Constants.ROLE_MANAGER) )
+				if( !user.hasRole(Uniqorn.ROLE_CONTRIBUTOR) && !user.hasRole(Uniqorn.ROLE_MANAGER) )
 					throw new HttpException(403);
 				if( Manager.of(Config.class).get(Api.class, "plan").asString().equals(Constants.PLAN_TRIAL) )
 					throw new HttpException(429, "Not available in current plan");
@@ -388,14 +390,14 @@ public class ContributorEndpoints
 					
 					String oldPath = Sync.src + "/" + workspace.name();
 					String newPath = Sync.src + "/" + data.asString("name");
-					Bare.rename(oldPath, newPath, user.name() + "<" + user.login() + ">", data.isEmpty("message") ? "Rename workspace" : data.asString("message"));
+					Bare.rename(repo().store(), repo().root(), oldPath, newPath, user.name() + " <" + user.login() + ">", data.isEmpty("message") ? "Rename workspace" : data.asString("message"), null);
 					
 					workspace.name(data.asString("name"));
 					workspace.parameter("prefix", "/" + data.asString("name"));
 					
 					for( Tuple<Entity, Data> e : workspace.relations("endpoints") )
 					{
-						if( !(e.a instanceof GitEndpoint.Type) ) continue;
+						if( !(e.a instanceof uniqorn.Endpoint.Type) ) continue;
 						 
 						oldPath = e.a.valueOf("path").asString();
 						newPath = Sync.src + "/" + workspace.name() + "/" + Paths.get(oldPath).getFileName().toString();
@@ -434,7 +436,7 @@ public class ContributorEndpoints
 					Workspace.Type workspace = Registry.of(Workspace.class).get(data.asString("id"));
 					if( workspace == null ) throw new HttpException(404, "Unknown workspace");
 					
-					Bare.remove(Sync.src + "/" + workspace.name(), user.name() + "<" + user.login() + ">", data.isEmpty("message") ? "Remove workspace" : data.asString("message"));
+					Bare.remove(repo().store(), repo().root(),Sync.src + "/" + workspace.name(), user.name() + " <" + user.login() + ">", data.isEmpty("message") ? "Remove workspace" : data.asString("message"), null);
 					
 					Registry.of(Workspace.class).remove(data.asString("id"));
 					return Data.map().put("success", true);
@@ -576,16 +578,16 @@ public class ContributorEndpoints
 						uniqorn.Endpoint.Type.checkCode(data.asString("code"));
 					
 					String path = Sync.src + "/" + workspace.name() + "/endpoint_" + System.nanoTime() + ".java";
-					Bare.createFile(path, data.asString("code").getBytes(StandardCharsets.ISO_8859_1), user.name() + "<" + user.login() + ">", data.isEmpty("message") ? "Create endpoint" : data.asString("message"));
+					Bare.createFile(repo().store(), repo().root(),path, data.asString("code").getBytes(StandardCharsets.ISO_8859_1), user.name() + " <" + user.login() + ">", data.isEmpty("message") ? "Create endpoint" : data.asString("message"), null);
 					
-					GitEndpoint.Type endpoint = Factory.of(uniqorn.Endpoint.class).get(GitEndpoint.class).create(Data.map().put("parameters", Data.map()
+					uniqorn.Endpoint.Type endpoint = Factory.of(uniqorn.Endpoint.class).get(uniqorn.Endpoint.class).create(Data.map().put("parameters", Data.map()
 						.put("enabled", true)
 						.put("path", path)
 						.put("sha", "0")
 						))
 						.name("Git endpoint " + path)
 						.internal(true)
-						.<GitEndpoint.Type>cast();
+						.<uniqorn.Endpoint.Type>cast();
 					
 					workspace.addRelation("endpoints", endpoint);
 					
@@ -646,7 +648,7 @@ public class ContributorEndpoints
 			.process((data, user) ->
 			{
 				uniqorn.Endpoint.Type e = Registry.of(uniqorn.Endpoint.class).get(data.asString("id"));
-				if( e == null || !(e instanceof GitEndpoint.Type)) throw new HttpException(404, "Unknown endpoint");
+				if( e == null || !(e instanceof uniqorn.Endpoint.Type)) throw new HttpException(404, "Unknown endpoint");
 				
 				if( !data.isEmpty("workspace") )
 				{
@@ -661,7 +663,7 @@ public class ContributorEndpoints
 						
 						String oldPath = e.valueOf("path").asString();
 						String newPath = Sync.src + "/" + target.name() + "/" + Paths.get(oldPath).getFileName().toString();
-						Bare.rename(oldPath, newPath, user.name() + "<" + user.login() + ">", data.isEmpty("message") ? "Move endpoint" : data.asString("message"));
+						Bare.rename(repo().store(), repo().root(), oldPath, newPath, user.name() + " <" + user.login() + ">", data.isEmpty("message") ? "Move endpoint" : data.asString("message"), null);
 						e.parameter("path", newPath);
 					}
 				}
@@ -669,7 +671,7 @@ public class ContributorEndpoints
 				if( !data.isEmpty("enabled") && e.valueOf("enabled").asBool() != data.asBool("enabled") )
 				{
 					e.parameter("enabled", data.get("enabled"));
-					String path = e.<GitEndpoint.Type>cast().fullPath();
+					String path = e.<uniqorn.Endpoint.Type>cast().fullPath();
 					String state = data.asBool("enabled") ? "enabled" : "disabled";
 					if( path.isBlank() )
 						Manager.of(Logger.class).config(Api.class, "Endpoint with source {} (not deployed) state changed to {}", e.valueOf("path"), state);
@@ -683,7 +685,7 @@ public class ContributorEndpoints
 					if( plan.equals(Constants.PLAN_TRIAL) || plan.equals(Constants.PLAN_PERSONAL) )
 						uniqorn.Endpoint.Type.checkCode(data.asString("code"));
 					
-					Bare.createFile(e.valueOf("path").asString(), data.asString("code").getBytes(StandardCharsets.ISO_8859_1), user.name() + "<" + user.login() + ">", data.isEmpty("message") ? "Update endpoint" : data.asString("message"));
+					Bare.createFile(repo().store(), repo().root(), e.valueOf("path").asString(), data.asString("code").getBytes(StandardCharsets.ISO_8859_1), user.name() + " <" + user.login() + ">", data.isEmpty("message") ? "Update endpoint" : data.asString("message"), null);
 					e.updateHead();
 				}
 				
@@ -716,9 +718,9 @@ public class ContributorEndpoints
 				synchronized(uniqorn.Endpoint.class)
 				{
 					uniqorn.Endpoint.Type e = Registry.of(uniqorn.Endpoint.class).get(data.asString("id"));
-					if( e == null || !(e instanceof GitEndpoint.Type) ) throw new HttpException(404, "Unknown endpoint");
+					if( e == null || !(e instanceof uniqorn.Endpoint.Type) ) throw new HttpException(404, "Unknown endpoint");
 					
-					Bare.remove(e.valueOf("path").asString(), user.name() + "<" + user.login() + ">", data.isEmpty("message") ? "Remove endpoint" : data.asString("message"));
+					Bare.remove(repo().store(), repo().root(), e.valueOf("path").asString(), user.name() + " <" + user.login() + ">", data.isEmpty("message") ? "Remove endpoint" : data.asString("message"), null);
 					e.internal(false);
 					Registry.of(uniqorn.Endpoint.class).remove(e);
 					return Data.map().put("success", true);
@@ -780,13 +782,13 @@ public class ContributorEndpoints
 			.process(data ->
 			{
 				uniqorn.Endpoint.Type e = Registry.of(uniqorn.Endpoint.class).get(data.asString("id"));
-				if( e == null || !(e instanceof GitEndpoint.Type) ) throw new HttpException(404, "Unknown endpoint");
+				if( e == null || !(e instanceof uniqorn.Endpoint.Type) ) throw new HttpException(404, "Unknown endpoint");
 				
 				Data endpoint = Data.map().put("id", e.id()).put("enabled", e.valueOf("enabled").asBool());
 				
 				endpoint.put("head", Data.map()
 					.put("id", e.valueOf("sha").asString())
-					.put("code", Bare.object(e.valueOf("sha").asString()).b)
+					.put("code", Bare.object(repo().store(), repo().root(),e.valueOf("sha").asString()).b)
 					);
 				
 				Api a = e.<uniqorn.Endpoint.Type>cast().api();
@@ -813,7 +815,7 @@ public class ContributorEndpoints
 				}
 				
 				Data versions = Data.list();
-				Bare.history(e.valueOf("path").asString()).forEach((h) ->
+				Bare.history(repo().store(), repo().root(), null, e.valueOf("path").asString()).forEach((h) ->
 				{
 					versions.add(Data.map()
 						.put("author", h.a)
@@ -856,10 +858,10 @@ public class ContributorEndpoints
 			.process(data ->
 			{
 				uniqorn.Endpoint.Type e = Registry.of(uniqorn.Endpoint.class).get(data.asString("endpoint"));
-				if( e == null || !(e instanceof GitEndpoint.Type) ) throw new HttpException(404, "Unknown endpoint");
+				if( e == null || !(e instanceof uniqorn.Endpoint.Type) ) throw new HttpException(404, "Unknown endpoint");
 				
 				Data versions = Data.list();
-				Bare.history(e.valueOf("path").asString()).forEach((h) ->
+				Bare.history(repo().store(), repo().root(), null, e.valueOf("path").asString()).forEach((h) ->
 				{
 					versions.add(Data.map()
 						.put("author", h.a)
@@ -896,10 +898,10 @@ public class ContributorEndpoints
 			.process(data ->
 			{
 				uniqorn.Endpoint.Type e = Registry.of(uniqorn.Endpoint.class).get(data.asString("endpoint"));
-				if( e == null || !(e instanceof GitEndpoint.Type) ) throw new HttpException(404, "Unknown endpoint");
+				if( e == null || !(e instanceof uniqorn.Endpoint.Type) ) throw new HttpException(404, "Unknown endpoint");
 				
 				Quadruple<String, Long, String, String> version = null;
-				for( Quadruple<String, Long, String, String> h : Bare.history(e.valueOf("path").asString()) )
+				for( Quadruple<String, Long, String, String> h : Bare.history(repo().store(), repo().root(), null, e.valueOf("path").asString()) )
 				{
 					if( h.d.equals(data.asString("id")) )
 					{
@@ -914,7 +916,7 @@ public class ContributorEndpoints
 					.put("date", version.b)
 					.put("message", version.c)
 					.put("id", version.d)
-					.put("code", Bare.object(version.d).b);
+					.put("code", Bare.object(repo().store(), repo().root(),version.d).b);
 			})
 			.url(ROOT + "/endpoint/{endpoint}/version/{id}")
 			.method("GET")
@@ -1069,7 +1071,7 @@ public class ContributorEndpoints
 				
 				Data list = Data.list();
 				for( User.Type u : Registry.of(User.class) )
-					if( u.hasRole(Constants.ROLE_CONSUMER) && u.hasRole(role) )
+					if( u.hasRole(Uniqorn.ROLE_CONSUMER) && u.hasRole(role) )
 						list.add(Data.map().put("name", u.name()).put("id", u.id()));
 				return Data.map().put("name", role.name()).put("users", list);
 			})
@@ -1125,7 +1127,7 @@ public class ContributorEndpoints
 				
 				Data list = Data.list();
 				for( User.Type u : Registry.of(User.class) )
-					if( u.hasRole(Constants.ROLE_CONSUMER) && u.isMemberOf(group) )
+					if( u.hasRole(Uniqorn.ROLE_CONSUMER) && u.isMemberOf(group) )
 						list.add(Data.map().put("name", u.name()).put("id", u.id()));
 				return Data.map().put("name", group.name()).put("users", list);
 			})
@@ -1160,7 +1162,7 @@ public class ContributorEndpoints
 			.process((data, currentUser) ->
 			{
 				// force consumers for Contributor users. Manager users can choose.
-				if( currentUser.hasRole(Constants.ROLE_CONTRIBUTOR) )
+				if( currentUser.hasRole(Uniqorn.ROLE_CONTRIBUTOR) )
 					data.put("type", "consumer");
 					
 				Data list = Data.list();
@@ -1172,28 +1174,28 @@ public class ContributorEndpoints
 						.put("name", u.name())
 						.put("login", u.login())
 						.put("type", 
-							u.hasRole(Constants.ROLE_CONSUMER) ? "consumer" :
-							u.hasRole(Constants.ROLE_CONTRIBUTOR) ? "contributor" : 
-							u.hasRole(Constants.ROLE_MANAGER) ? "manager" : null);
+							u.hasRole(Uniqorn.ROLE_CONSUMER) ? "consumer" :
+							u.hasRole(Uniqorn.ROLE_CONTRIBUTOR) ? "contributor" : 
+							u.hasRole(Uniqorn.ROLE_MANAGER) ? "manager" : null);
 					
 					if( data.isEmpty("type") )
 					{
-						if( u.hasRole(Constants.ROLE_CONSUMER) || u.hasRole(Constants.ROLE_MANAGER) || u.hasRole(Constants.ROLE_CONTRIBUTOR) )
+						if( u.hasRole(Uniqorn.ROLE_CONSUMER) || u.hasRole(Uniqorn.ROLE_MANAGER) || u.hasRole(Uniqorn.ROLE_CONTRIBUTOR) )
 							list.add(current);
 					}
 					else if( data.asString("type").equals("consumer") )
 					{
-						if( u.hasRole(Constants.ROLE_CONSUMER) )
+						if( u.hasRole(Uniqorn.ROLE_CONSUMER) )
 							list.add(current);
 					}
 					else if( data.asString("type").equals("manager") )
 					{
-						if( u.hasRole(Constants.ROLE_MANAGER) )
+						if( u.hasRole(Uniqorn.ROLE_MANAGER) )
 							list.add(current);
 					}
 					else if( data.asString("type").equals("contributor") )
 					{
-						if( u.hasRole(Constants.ROLE_CONTRIBUTOR) )
+						if( u.hasRole(Uniqorn.ROLE_CONTRIBUTOR) )
 							list.add(current);
 					}
 				}
@@ -1224,7 +1226,7 @@ public class ContributorEndpoints
 					if( user == null || user.internal() ) throw new HttpException(404, "Unknown user");
 					
 					// Contributor users can only see Consumers
-					if( currentUser.hasRole(Constants.ROLE_CONTRIBUTOR) && !user.hasRole(Constants.ROLE_CONSUMER) )
+					if( currentUser.hasRole(Uniqorn.ROLE_CONTRIBUTOR) && !user.hasRole(Uniqorn.ROLE_CONSUMER) )
 						throw new HttpException(404, "Unknown user");
 					
 					Data roles = Data.list();
@@ -1246,9 +1248,9 @@ public class ContributorEndpoints
 						.put("name", user.name())
 						.put("login", user.login())
 						.put("type", 
-							user.hasRole(Constants.ROLE_CONSUMER) ? "consumer" :
-							user.hasRole(Constants.ROLE_CONTRIBUTOR) ? "contributor" : 
-							user.hasRole(Constants.ROLE_MANAGER) ? "manager" : null)
+							user.hasRole(Uniqorn.ROLE_CONSUMER) ? "consumer" :
+							user.hasRole(Uniqorn.ROLE_CONTRIBUTOR) ? "contributor" : 
+							user.hasRole(Uniqorn.ROLE_MANAGER) ? "manager" : null)
 						.put("roles", roles)
 						.put("groups", groups)
 						;
@@ -2144,7 +2146,7 @@ public class ContributorEndpoints
 			.<Rest.Type>cast()
 			.before((data, user) ->
 			{
-				if( !user.hasRole(Constants.ROLE_MANAGER) )
+				if( !user.hasRole(Uniqorn.ROLE_MANAGER) )
 					throw new HttpException(403, "Manager role required");
 			})
 			.process(data ->
@@ -2185,7 +2187,7 @@ public class ContributorEndpoints
 			.<Rest.Type>cast()
 			.before((data, user) ->
 			{
-				if( !user.hasRole(Constants.ROLE_MANAGER) )
+				if( !user.hasRole(Uniqorn.ROLE_MANAGER) )
 					throw new HttpException(403, "Manager role required");
 			})
 			.process(data ->

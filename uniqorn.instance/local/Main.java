@@ -35,11 +35,15 @@ import aeonics.util.Json;
 import aeonics.util.StringUtils;
 import aeonics.util.Tuples.Tuple;
 import aeonics.util.Snapshotable.SnapshotMode;
+import aeonics.git.Git;
+import aeonics.git.GitRepo;
+import aeonics.git.Operations;
+import aeonics.mcp.Mcp;
 import uniqorn.Api;
 import uniqorn.Endpoint;
-import uniqorn.git.Git;
-import uniqorn.git.GitEndpoint;
-import uniqorn.git.Operations;
+import uniqorn.Uniqorn;
+import uniqorn.UniqornGitRepo;
+import uniqorn.UniqornMcp;
 import uniqorn.git.Sync;
 
 public class Main extends Plugin
@@ -59,8 +63,6 @@ public class Main extends Plugin
 	
 	private void onLoad()
 	{
-		Factory.add(new Router());
-		Factory.add(new GitEndpoint());
 	
 		Config config = Manager.of(Config.class);
 		
@@ -148,16 +150,7 @@ public class Main extends Plugin
 			.format(Parameter.Format.BOOLEAN)
 			.rule(Parameter.Rule.BOOLEAN)
 			.defaultValue(false));
-		config.declare(Git.class, new Parameter("storage")
-			.summary("Git storage")
-			.description("ID of the storage to use as backend for GIT operations.")
-			.format(Parameter.Format.TEXT)
-			.defaultValue(Constants.ROOT_STORAGE));
-		config.declare(Git.class, new Parameter("root")
-			.summary("Git root")
-			.description("Root path of the git repository in the storage.")
-			.format(Parameter.Format.TEXT)
-			.defaultValue("git"));
+		// Git storage and root are now properties of the GitRepo entity
 		config.declare(Api.class, new Parameter("metrics")
 			.summary("Metrics directory")
 			.description("Root path of the metrics folder in the root storage.")
@@ -177,14 +170,14 @@ public class Main extends Plugin
 	
 	private void onConfig()
 	{
-		new Router().template().create().<Router.Type>cast().prefix(Manager.of(Config.class).get(Api.class, "prefix").asString());
-		Manager.of(Config.class).watch(Api.class, "rate", (name, data) -> { Router.limit = data.asLong(); });
-		
-		Factory.of(Role.class).get(Role.class).create(Data.map().put("id", Constants.ROLE_MANAGER))
+		new uniqorn.Router().template().create().<uniqorn.Router.Type>cast().prefix(Manager.of(Config.class).get(Api.class, "prefix").asString());
+		Manager.of(Config.class).watch(Api.class, "rate", (name, data) -> { uniqorn.Router.limit = data.asLong(); });
+
+		Factory.of(Role.class).get(Role.class).create(Data.map().put("id", Uniqorn.ROLE_MANAGER))
 			.name("Uniqorn Manager").internal(true).snapshotMode(SnapshotMode.NONE);
-		Factory.of(Role.class).get(Role.class).create(Data.map().put("id", Constants.ROLE_CONTRIBUTOR))
+		Factory.of(Role.class).get(Role.class).create(Data.map().put("id", Uniqorn.ROLE_CONTRIBUTOR))
 			.name("Uniqorn Contributor").internal(true).snapshotMode(SnapshotMode.NONE);
-		Factory.of(Role.class).get(Role.class).create(Data.map().put("id", Constants.ROLE_CONSUMER))
+		Factory.of(Role.class).get(Role.class).create(Data.map().put("id", Uniqorn.ROLE_CONSUMER))
 			.name("Uniqorn Consumer").internal(true).snapshotMode(SnapshotMode.NONE);
 		
 		try {
@@ -210,15 +203,25 @@ public class Main extends Plugin
 	{
 		ContributorEndpoints.register();
 		ManagerEndpoints.register();
-		ModelContextProtocol.register();
-		GitEndpoints.register();
-		
-		Storage.Type git = Registry.of(Storage.class).get(Manager.of(Config.class).get(Git.class, "storage").asString());
-		if( !git.containsPath(Manager.of(Config.class).get(Git.class, "root").asString()) )
+
+		// Create the Uniqorn git repository entity
+		Storage.Type gitStorage = Registry.of(Storage.class).get(Constants.ROOT_STORAGE);
+		String gitRoot = "git";
+		if( !gitStorage.containsPath(gitRoot) )
 		{
-			Operations.init(git, Manager.of(Config.class).get(Git.class, "root").asString());
+			Operations.init(gitStorage, gitRoot);
 			Manager.of(Logger.class).warning(Git.class, "Initialized bare Git repository");
 		}
+		Factory.of(GitRepo.class).get(UniqornGitRepo.class).create(Data.map()
+			.put("parameters", Data.map().put("root", gitRoot)))
+			.name("uniqorn")
+			.internal(true)
+			.addRelation("storage", gitStorage);
+
+		// Create the Uniqorn MCP provider entity
+		Factory.of(Mcp.class).get(UniqornMcp.class).create()
+			.name("uniqorn")
+			.internal(true);
 		
 		// every 1h
 		Manager.of(Scheduler.class).every(Task.of("Uniqorn Maintenance Ticker", (now) -> 
@@ -253,8 +256,8 @@ public class Main extends Plugin
 		Config c = Manager.of(Config.class);
 		if( !c.get(Api.class, "initialized").asBool() )
 		{
-			Role.Type manager = Registry.of(Role.class).get(Constants.ROLE_MANAGER);
-			Role.Type contributor = Registry.of(Role.class).get(Constants.ROLE_CONTRIBUTOR);
+			Role.Type manager = Registry.of(Role.class).get(Uniqorn.ROLE_MANAGER);
+			Role.Type contributor = Registry.of(Role.class).get(Uniqorn.ROLE_CONTRIBUTOR);
 			
 			// restrict access to contributor api
 			Policy.Type policy = new Policy.Deny().template().create(Data.map().put("parameters", Data.map().put("scope", "http")));
@@ -332,7 +335,7 @@ public class Main extends Plugin
 						if( !data.isMap() || data.isEmpty() ) return;
 
 						long from = data.asLong("_from");
-						data = data.get(Constants.MONITOR_CATEGORY);
+						data = data.get(Uniqorn.MONITOR_CATEGORY);
 						if( data.isEmpty() ) return;
 						data.put("_from", from);
 

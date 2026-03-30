@@ -134,7 +134,10 @@ class AccountPage extends Page
 							{
 								self.removeToken(this.parentNode.dataset.value);
 							}}, 'clear'),
-						])
+						]),
+						Node.span({className: 'validity'}, 
+							t.validity <= 0 ? Translator.get('me.token.permanent') :
+							Translator.get('me.token.validuntil', new Date(t.epoch + t.validity).toLocaleString([], {dateStyle: 'medium', timeStyle: 'medium'})))
 					]))
 				)),
 				Node.div({className: 'action'},
@@ -309,6 +312,7 @@ class AccountPage extends Page
 				Node.select({name: 'scope'}, [
 					Node.option({value: 'git'}, "git"),
 					Node.option({value: 'api'}, "api"),
+					Node.option({value: 'mcp'}, "mcp"),
 				]),
 				Node.label(Translator.get('me.token.validity')),
 				Node.input({type: 'number', name: 'validity', min: 0, max: 8760, step: 24, value: 1})
