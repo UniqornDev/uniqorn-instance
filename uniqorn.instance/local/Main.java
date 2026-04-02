@@ -150,7 +150,16 @@ public class Main extends Plugin
 			.format(Parameter.Format.BOOLEAN)
 			.rule(Parameter.Rule.BOOLEAN)
 			.defaultValue(false));
-		// Git storage and root are now properties of the GitRepo entity
+		config.declare(Api.class, new Parameter("git")
+			.summary("Git root directory")
+			.description("Root path of the git repository in the root storage.")
+			.format(Parameter.Format.TEXT)
+			.defaultValue("git"));
+		config.declare(Api.class, new Parameter("apps")
+			.summary("Apps root directory")
+			.description("Root path of the apps folder in the root storage.")
+			.format(Parameter.Format.TEXT)
+			.defaultValue("www"));
 		config.declare(Api.class, new Parameter("metrics")
 			.summary("Metrics directory")
 			.description("Root path of the metrics folder in the root storage.")
@@ -193,9 +202,15 @@ public class Main extends Plugin
 		} catch (Exception e) { Manager.of(Logger.class).severe(Api.class, e); }
 		
 		try {
-			Factory.of(Database.class).get(uniqorn.database.Sqlite.class).create(Data.map().put("id", Constants.LOCAL_DATABASE).put("parameters", 
+			Factory.of(Database.class).get(uniqorn.database.Sqlite.class).create(Data.map().put("id", Constants.LOCAL_DATABASE).put("parameters",
 				Data.map().put("path", Manager.of(Config.class).get(Api.class, "rootstorage").asString() + "/" + Manager.of(Config.class).get(Api.class, "database").asString())))
 				.name("Local Database").internal(true).snapshotMode(SnapshotMode.NONE);
+		} catch (Exception e) { Manager.of(Logger.class).severe(Api.class, e); }
+
+		try {
+			Factory.of(Storage.class).get(uniqorn.storage.File.class).create(Data.map().put("id", Constants.APP_STORAGE).put("parameters",
+				Data.map().put("root", Manager.of(Config.class).get(Api.class, "rootstorage").asString() + "/" + Manager.of(Config.class).get(Api.class, "apps").asString())))
+				.name("App Storage").internal(true).snapshotMode(SnapshotMode.NONE);
 		} catch (Exception e) { Manager.of(Logger.class).severe(Api.class, e); }
 	}
 	
@@ -206,23 +221,50 @@ public class Main extends Plugin
 
 		// Create the Uniqorn git repository entity
 		Storage.Type gitStorage = Registry.of(Storage.class).get(Constants.ROOT_STORAGE);
-		String gitRoot = "git";
+		String gitRoot = Manager.of(Config.class).get(Api.class, "git").asString();
 		if( !gitStorage.containsPath(gitRoot) )
 		{
 			Operations.init(gitStorage, gitRoot);
 			Manager.of(Logger.class).warning(Git.class, "Initialized bare Git repository");
 		}
 		Factory.of(GitRepo.class).get(UniqornGitRepo.class).create(Data.map()
+			.put("id", Constants.GIT_REPO)
 			.put("parameters", Data.map().put("root", gitRoot)))
 			.name("uniqorn")
 			.internal(true)
+			.snapshotMode(SnapshotMode.NONE)
 			.addRelation("storage", gitStorage);
 
 		// Create the Uniqorn MCP provider entity
-		Factory.of(Mcp.class).get(UniqornMcp.class).create()
+		Factory.of(Mcp.class).get(UniqornMcp.class).create(Data.map()
+			.put("id", Constants.MCP))
 			.name("uniqorn")
-			.internal(true);
-		
+			.internal(true)
+			.snapshotMode(SnapshotMode.NONE);
+
+		// Set up App Storage for static assets
+		Sync.appStorage = Registry.of(Storage.class).get(Constants.APP_STORAGE);
+
+		new aeonics.http.Endpoint.File().template().create()
+			.url("/app/")
+			.internal(true).snapshotMode(SnapshotMode.NONE)
+			.addRelation("storage", Registry.of(Storage.class).get(Constants.APP_STORAGE));
+
+		// Initial sync of apps files from git to disk
+		try
+		{
+			String www = Manager.of(Config.class).get(Api.class, "apps").asString();
+			for( String path : aeonics.git.Bare.list(gitStorage, gitRoot, null) )
+			{
+				if( path.startsWith("/" + www + "/") && !path.endsWith("/") )
+				{
+					byte[] content = aeonics.git.Bare.file(gitStorage, gitRoot, path);
+					if( content != null && Sync.appStorage != null )
+						Sync.appStorage.put(path.substring(5), content);
+				}
+			}
+		} catch (Exception e) { Manager.of(Logger.class).warning(Api.class, "Could not extract initial apps files: " + e.getMessage()); }
+
 		// every 1h
 		Manager.of(Scheduler.class).every(Task.of("Uniqorn Maintenance Ticker", (now) -> 
 		{

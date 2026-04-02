@@ -16,6 +16,9 @@ public class Constants
 	public static final String ROOT_STORAGE = "22200000-2500000000000000";
 	public static final String LOCAL_STORAGE = "22200000-2400000000000000";
 	public static final String LOCAL_DATABASE = "22200000-2600000000000000";
+	public static final String GIT_REPO = "22200000-2700000000000000";
+	public static final String MCP = "22200000-2800000000000000";
+	public static final String APP_STORAGE = "22200000-2900000000000000";
 
 	static final Map<String, Class<? extends Storage>> STORAGES = Map.of(
 		"gpc", Storage.class,

@@ -62,6 +62,8 @@ class StoragePage extends Page
 						Translator.get('storage.file.title'),
 						Node.div({className: 'small_action'},
 						[
+							config.user.level === 'manager' ? Node.span({className: 'icon', click: () => { self.flattenGit(); }, dataset: {tooltip: Translator.get('storage.git.flatten')}}, 'compress') : null,
+							config.user.level === 'manager' ? Node.span({className: 'icon', click: () => { self.resetGit(); }, dataset: {tooltip: Translator.get('storage.git.reset')}}, 'restart_alt') : null,
 							Node.span({className: 'icon', click: () => { self.codeStorage(); }, dataset: {tooltip: Translator.get('code')}}, 'code')
 						])
 					]),
@@ -356,6 +358,59 @@ class StoragePage extends Page
 		}
 
 		return [];
+	}
+
+	flattenGit()
+	{
+		var self = this;
+		Modal.confirm(Translator.get('storage.git.flatten.confirm'), [
+			Translator.get('storage.git.flatten'),
+			Translator.get('cancel'),
+		]).then(index =>
+		{
+			if( index > 0 ) return;
+
+			self.dom.classList.add('wait');
+			Ajax.post('/api/manager/git/flatten').then(() =>
+			{
+				self.dom.classList.remove('wait');
+				Notify.success(Translator.get('storage.git.flatten.success'));
+			}, (error) =>
+			{
+				self.dom.classList.remove('wait');
+				if( error.response && error.response.error && error.response.error.message )
+					Notify.error(safeHtml(error.response.error.message));
+				else
+					Notify.error(Translator.get('storage.git.flatten.error'));
+			});
+		}, () => {});
+	}
+
+	resetGit()
+	{
+		var self = this;
+		Modal.confirm(Translator.get('storage.git.reset.confirm'), [
+			Translator.get('reset'),
+			Translator.get('cancel'),
+		]).then(index =>
+		{
+			if( index > 0 ) return;
+
+			self.dom.classList.add('wait');
+			Ajax.post('/api/manager/git/reset').then(() =>
+			{
+				self.dom.classList.remove('wait');
+				Notify.success(Translator.get('storage.git.reset.success'));
+				self.init();
+			}, (error) =>
+			{
+				self.dom.classList.remove('wait');
+				if( error.response && error.response.error && error.response.error.message )
+					Notify.error(safeHtml(error.response.error.message));
+				else
+					Notify.error(Translator.get('storage.git.reset.error'));
+			});
+		}, () => {});
 	}
 
 	codeStorage()

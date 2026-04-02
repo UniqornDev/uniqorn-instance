@@ -40,6 +40,8 @@ import aeonics.util.Http;
 import aeonics.util.Json;
 import aeonics.util.Snapshotable.SnapshotMode;
 import aeonics.util.Tuples.Tuple;
+import aeonics.git.GitRepo;
+import aeonics.git.Operations;
 import uniqorn.Api;
 import uniqorn.Workspace;
 
@@ -58,6 +60,7 @@ public class ManagerEndpoints
 		_User.register();
 		_Metrics.register();
 		_Logs.register();
+		_Git.register();
 	}
 	
 	// ========================================
@@ -1031,6 +1034,82 @@ public class ManagerEndpoints
 			})
 			.url(ROOT + "/logs/download")
 			.method("GET")
+			;
+	}
+
+	// ========================================
+	//
+	// GIT
+	//
+	// ========================================
+
+	private static class _Git
+	{
+		private static void register() { }
+
+		private static final Endpoint.Rest.Type flatten = new Endpoint.Rest() { }
+			.template()
+			.summary("Flatten git history")
+			.description("This endpoint squashes the entire git history into a single commit. The working tree is unchanged.")
+			.create()
+			.<Rest.Type>cast()
+			.process(data ->
+			{
+				try
+				{
+					GitRepo.Type repo = Registry.of(GitRepo.class).get(Constants.GIT_REPO);
+					Operations.flatten(repo.store(), repo.root(), "tmp/" + repo.root());
+					return Data.map().put("success", true);
+				}
+				catch(Exception e)
+				{
+					throw new HttpException(500, e.getMessage());
+				}
+			})
+			.url(ROOT + "/git/flatten")
+			.method("POST")
+			;
+
+		private static final Endpoint.Rest.Type reset = new Endpoint.Rest() { }
+			.template()
+			.summary("Reset git repository")
+			.description("This endpoint wipes and reinitializes the git repository. All endpoint code is permanently deleted.")
+			.create()
+			.<Rest.Type>cast()
+			.process(data ->
+			{
+				try
+				{
+					GitRepo.Type repo = Registry.of(GitRepo.class).get(Constants.GIT_REPO);
+					Operations.reset(repo.store(), repo.root());
+					
+					Registry.of(uniqorn.Endpoint.class).clear();
+					Registry.of(Workspace.class).clear();
+
+					Storage.Type appStore = Registry.of(Storage.class).get(Constants.APP_STORAGE);
+					if( appStore != null )
+					{
+						appStore.remove("");
+						// Re-extract www files from the re-initialized repo
+						for( String path : aeonics.git.Bare.list(repo.store(), repo.root(), null) )
+						{
+							if( path.startsWith("/www/") && !path.endsWith("/") )
+							{
+								byte[] content = aeonics.git.Bare.file(repo.store(), repo.root(), path);
+								if( content != null ) appStore.put(path.substring(5), content);
+							}
+						}
+					}
+
+					return Data.map().put("success", true);
+				}
+				catch(Exception e)
+				{
+					throw new HttpException(500, e.getMessage());
+				}
+			})
+			.url(ROOT + "/git/reset")
+			.method("POST")
 			;
 	}
 }

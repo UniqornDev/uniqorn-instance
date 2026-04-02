@@ -1373,6 +1373,8 @@ public class ContributorEndpoints
 			{
 				if( data.asString("id").equals(Constants.LOCAL_STORAGE) )
 					throw new HttpException(400, "Cannot update default local storage");
+				if( data.asString("id").equals(Constants.APP_STORAGE) )
+					throw new HttpException(400, "Cannot update app storage");
 				
 				synchronized(_Storage.class)
 				{
@@ -1409,6 +1411,8 @@ public class ContributorEndpoints
 			{
 				if( data.asString("id").equals(Constants.LOCAL_STORAGE) )
 					throw new HttpException(400, "Cannot remove default local storage");
+				if( data.asString("id").equals(Constants.APP_STORAGE) )
+					throw new HttpException(400, "Cannot remove app storage");
 					
 				synchronized(_Storage.class)
 				{
@@ -1697,7 +1701,7 @@ public class ContributorEndpoints
 				.optional(false))
 			.create()
 			.<Rest.Type>cast()
-			.process(data ->
+			.process((data, user) ->
 			{
 				Storage.Type s = Registry.of(Storage.class).get(data.asString("id"));
 				if( s == null || !s.type().startsWith("uniqorn.storage.") ) throw new HttpException(404, "Unknown storage");
@@ -1708,6 +1712,15 @@ public class ContributorEndpoints
 				else
 					content = data.asString("file").getBytes(StandardCharsets.ISO_8859_1);
 				s.put(Storage.normalize(data.asString("path")), content);
+
+				if( data.asString("id").equals(Constants.APP_STORAGE) )
+				{
+					Bare.createFile(repo().store(), repo().root(),
+						"www/" + Storage.normalize(data.asString("path")),
+						content, user.name() + " <" + user.login() + ">",
+						"Update " + data.asString("path"), null);
+				}
+
 				return Data.map().put("success", true);
 			})
 			.url(ROOT + "/storage/{id}/file")
@@ -1731,12 +1744,21 @@ public class ContributorEndpoints
 				.optional(false))
 			.create()
 			.<Rest.Type>cast()
-			.process(data ->
+			.process((data, user) ->
 			{
 				Storage.Type s = Registry.of(Storage.class).get(data.asString("id"));
 				if( s == null || !s.type().startsWith("uniqorn.storage.") ) throw new HttpException(404, "Unknown storage");
 
 				s.remove(Storage.normalize(data.asString("path")));
+
+				if( data.asString("id").equals(Constants.APP_STORAGE) )
+				{
+					Bare.remove(repo().store(), repo().root(),
+						"www/" + Storage.normalize(data.asString("path")),
+						user.name() + " <" + user.login() + ">",
+						"Remove " + data.asString("path"), null);
+				}
+
 				return Data.map().put("success", true);
 			})
 			.url(ROOT + "/storage/{id}/file")

@@ -371,6 +371,18 @@ export default {
 	'storage.aws.bucket': "Bucket Name",
 	'storage.aws.key': "Access Key",
 	'storage.aws.secret': "Secret",
+	'storage.git.flatten': "Compact History",
+	'storage.git.flatten.confirm': "<em>Whoa, easy!</em> Be careful with this.<br /><br />This will squash the entire git history into a single commit. "
+		+ "Your current files are untouched but all history is lost.<br />"
+		+ "Anyone with a clone will need to <em>re-clone</em> the repository.",
+	'storage.git.flatten.success': "Git history compacted",
+	'storage.git.flatten.error': "Could not compact git history",
+	'storage.git.reset': "Reset Repository",
+	'storage.git.reset.confirm': "<em>Whoa, easy!</em> Be careful with this.<br /><br />This will <em>permanently delete</em> all files, endpoints, and workspaces "
+		+ "from the git repository and reinitialize it from scratch.<br /><br />"
+		+ "<strong>This action cannot be undone.</strong>",
+	'storage.git.reset.success': "Git repository reset",
+	'storage.git.reset.error': "Could not reset git repository",
 	'storage.explorer': "Browse",
 
 	'explorer.upload': "Upload",
