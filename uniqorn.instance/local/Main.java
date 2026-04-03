@@ -234,6 +234,7 @@ public class Main extends Plugin
 			.internal(true)
 			.snapshotMode(SnapshotMode.NONE)
 			.addRelation("storage", gitStorage);
+		Registry.of(GitRepo.class).get(Constants.GIT_REPO).<UniqornGitRepo.Type>cast().seed();
 
 		// Create the Uniqorn MCP provider entity
 		Factory.of(Mcp.class).get(UniqornMcp.class).create(Data.map()

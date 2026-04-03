@@ -43,6 +43,7 @@ import aeonics.util.Tuples.Tuple;
 import aeonics.git.GitRepo;
 import aeonics.git.Operations;
 import uniqorn.Api;
+import uniqorn.UniqornGitRepo;
 import uniqorn.Workspace;
 
 @SuppressWarnings("unused")
@@ -1080,9 +1081,10 @@ public class ManagerEndpoints
 			{
 				try
 				{
-					GitRepo.Type repo = Registry.of(GitRepo.class).get(Constants.GIT_REPO);
+					UniqornGitRepo.Type repo = Registry.of(GitRepo.class).get(Constants.GIT_REPO).<UniqornGitRepo.Type>cast();
 					Operations.reset(repo.store(), repo.root());
-					
+					repo.seed();
+
 					Registry.of(uniqorn.Endpoint.class).clear();
 					Registry.of(Workspace.class).clear();
 
