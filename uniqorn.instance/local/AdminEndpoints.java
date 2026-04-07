@@ -92,7 +92,7 @@ public class AdminEndpoints
 			
 			for( User.Type u : Registry.of(User.class) )
 			{
-				if( u.hasRole(uniqorn.Uniqorn.ROLE_MANAGER) )
+				if( u.hasRole(uniqorn.internal.Globals.ROLE_MANAGER) )
 					throw new HttpException(400, "Already initialized");
 			}
 			
@@ -104,7 +104,7 @@ public class AdminEndpoints
 			User.Type manager = Factory.of(User.class).get(User.class).create()
 				.name(data.asString("name"))
 				.parameter("login", data.asString("login"))
-				.addRelation("roles", Registry.of(Role.class).get(uniqorn.Uniqorn.ROLE_MANAGER))
+				.addRelation("roles", Registry.of(Role.class).get(uniqorn.internal.Globals.ROLE_MANAGER))
 				.addRelation("groups", Group.USERS)
 				.cast()
 				;
@@ -151,7 +151,7 @@ public class AdminEndpoints
 			
 			for( User.Type u : Registry.of(User.class) )
 			{
-				if( u.hasRole(uniqorn.Uniqorn.ROLE_MANAGER) )
+				if( u.hasRole(uniqorn.internal.Globals.ROLE_MANAGER) )
 					throw new HttpException(400, "Already initialized");
 			}
 			
@@ -163,7 +163,7 @@ public class AdminEndpoints
 			User.Type manager = Factory.of(User.class).get(User.class).create()
 				.name(data.asString("name"))
 				.parameter("login", data.asString("login"))
-				.addRelation("roles", Registry.of(Role.class).get(uniqorn.Uniqorn.ROLE_MANAGER))
+				.addRelation("roles", Registry.of(Role.class).get(uniqorn.internal.Globals.ROLE_MANAGER))
 				.addRelation("groups", Group.USERS)
 				.cast()
 				;

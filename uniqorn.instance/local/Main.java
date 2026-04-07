@@ -25,6 +25,7 @@ import aeonics.entity.security.Multifactor;
 import aeonics.entity.security.Policy;
 import aeonics.entity.security.Role;
 import aeonics.entity.security.Rule;
+import aeonics.entity.security.User;
 import aeonics.manager.*;
 import aeonics.manager.Lifecycle.Phase;
 import aeonics.manager.Scheduler.Task;
@@ -41,10 +42,10 @@ import aeonics.git.Operations;
 import aeonics.mcp.Mcp;
 import uniqorn.Api;
 import uniqorn.Endpoint;
-import uniqorn.Uniqorn;
-import uniqorn.UniqornGitRepo;
-import uniqorn.UniqornMcp;
-import uniqorn.git.Sync;
+import uniqorn.internal.GitSync;
+import uniqorn.internal.Globals;
+import uniqorn.internal.UniqornGitRepo;
+import uniqorn.internal.UniqornMcp;
 
 public class Main extends Plugin
 {
@@ -182,11 +183,11 @@ public class Main extends Plugin
 		new uniqorn.Router().template().create().<uniqorn.Router.Type>cast().prefix(Manager.of(Config.class).get(Api.class, "prefix").asString());
 		Manager.of(Config.class).watch(Api.class, "rate", (name, data) -> { uniqorn.Router.limit = data.asLong(); });
 
-		Factory.of(Role.class).get(Role.class).create(Data.map().put("id", Uniqorn.ROLE_MANAGER))
+		Factory.of(Role.class).get(Role.class).create(Data.map().put("id", Globals.ROLE_MANAGER))
 			.name("Uniqorn Manager").internal(true).snapshotMode(SnapshotMode.NONE);
-		Factory.of(Role.class).get(Role.class).create(Data.map().put("id", Uniqorn.ROLE_CONTRIBUTOR))
+		Factory.of(Role.class).get(Role.class).create(Data.map().put("id", Globals.ROLE_CONTRIBUTOR))
 			.name("Uniqorn Contributor").internal(true).snapshotMode(SnapshotMode.NONE);
-		Factory.of(Role.class).get(Role.class).create(Data.map().put("id", Uniqorn.ROLE_CONSUMER))
+		Factory.of(Role.class).get(Role.class).create(Data.map().put("id", Globals.ROLE_CONSUMER))
 			.name("Uniqorn Consumer").internal(true).snapshotMode(SnapshotMode.NONE);
 		
 		try {
@@ -244,7 +245,7 @@ public class Main extends Plugin
 			.snapshotMode(SnapshotMode.NONE);
 
 		// Set up App Storage for static assets
-		Sync.appStorage = Registry.of(Storage.class).get(Constants.APP_STORAGE);
+		GitSync.appStorage = Registry.of(Storage.class).get(Constants.APP_STORAGE);
 
 		new aeonics.http.Endpoint.File().template().create()
 			.url("/app/")
@@ -260,8 +261,8 @@ public class Main extends Plugin
 				if( path.startsWith("/" + www + "/") && !path.endsWith("/") )
 				{
 					byte[] content = aeonics.git.Bare.file(gitStorage, gitRoot, path);
-					if( content != null && Sync.appStorage != null )
-						Sync.appStorage.put(path.substring(5), content);
+					if( content != null && GitSync.appStorage != null )
+						GitSync.appStorage.put(path.substring(5), content);
 				}
 			}
 		} catch (Exception e) { Manager.of(Logger.class).warning(Api.class, "Could not extract initial apps files: " + e.getMessage()); }
@@ -292,6 +293,10 @@ public class Main extends Plugin
 		setDefaultsIfNeeded();
 		
 		AdminEndpoints.register();
+		
+		User.Type admin = Registry.of(User.class).get((u) -> u.login().equals(Manager.of(Config.class).get(Security.class, "defaultadmin").asString()));
+		if( admin != null && !admin.hasRole(Globals.ROLE_MANAGER) )
+			admin.addRelation("roles", Globals.ROLE_MANAGER);
 	}
 	
 	private void setDefaultsIfNeeded()
@@ -299,8 +304,8 @@ public class Main extends Plugin
 		Config c = Manager.of(Config.class);
 		if( !c.get(Api.class, "initialized").asBool() )
 		{
-			Role.Type manager = Registry.of(Role.class).get(Uniqorn.ROLE_MANAGER);
-			Role.Type contributor = Registry.of(Role.class).get(Uniqorn.ROLE_CONTRIBUTOR);
+			Role.Type manager = Registry.of(Role.class).get(Globals.ROLE_MANAGER);
+			Role.Type contributor = Registry.of(Role.class).get(Globals.ROLE_CONTRIBUTOR);
 			
 			// restrict access to contributor api
 			Policy.Type policy = new Policy.Deny().template().create(Data.map().put("parameters", Data.map().put("scope", "http")));
@@ -342,7 +347,7 @@ public class Main extends Plugin
 			});
 		}
 		
-		try { Sync.resync(); }
+		try { GitSync.resync(); }
 		catch(Exception e) { /* ignore */ }
 	}
 	
@@ -378,7 +383,7 @@ public class Main extends Plugin
 						if( !data.isMap() || data.isEmpty() ) return;
 
 						long from = data.asLong("_from");
-						data = data.get(Uniqorn.MONITOR_CATEGORY);
+						data = data.get(Globals.MONITOR_CATEGORY);
 						if( data.isEmpty() ) return;
 						data.put("_from", from);
 

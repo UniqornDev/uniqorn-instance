@@ -43,8 +43,8 @@ import aeonics.util.Tuples.Tuple;
 import aeonics.git.GitRepo;
 import aeonics.git.Operations;
 import uniqorn.Api;
-import uniqorn.UniqornGitRepo;
 import uniqorn.Workspace;
+import uniqorn.internal.UniqornGitRepo;
 
 @SuppressWarnings("unused")
 public class ManagerEndpoints 
@@ -335,7 +335,7 @@ public class ManagerEndpoints
 				{
 					if( data.asString("type").equals("consumer") )
 					{
-						if( Registry.of(User.class).filter(u -> u.hasRole(uniqorn.Uniqorn.ROLE_CONSUMER)).size() >= Manager.of(Config.class).get(Api.class, "consumers").asInt() )
+						if( Registry.of(User.class).filter(u -> u.hasRole(uniqorn.internal.Globals.ROLE_CONSUMER)).size() >= Manager.of(Config.class).get(Api.class, "consumers").asInt() )
 							throw new HttpException(429, "Maximum number of consumer users reached");
 						
 						// consumer have random login
@@ -343,7 +343,7 @@ public class ManagerEndpoints
 					}
 					else
 					{
-						if( Registry.of(User.class).filter(u -> u.hasRole(uniqorn.Uniqorn.ROLE_MANAGER) || u.hasRole(uniqorn.Uniqorn.ROLE_CONTRIBUTOR)).size() >= Manager.of(Config.class).get(Api.class, "users").asInt() )
+						if( Registry.of(User.class).filter(u -> u.hasRole(uniqorn.internal.Globals.ROLE_MANAGER) || u.hasRole(uniqorn.internal.Globals.ROLE_CONTRIBUTOR)).size() >= Manager.of(Config.class).get(Api.class, "users").asInt() )
 							throw new HttpException(429, "Maximum number of users reached");
 					}
 					
@@ -355,11 +355,11 @@ public class ManagerEndpoints
 						.parameter("login", data.asString("login"));
 					
 					if( data.asString("type").equals("consumer") )
-						user.addRelation("roles", Registry.of(Role.class).get(uniqorn.Uniqorn.ROLE_CONSUMER));
+						user.addRelation("roles", Registry.of(Role.class).get(uniqorn.internal.Globals.ROLE_CONSUMER));
 					else if( data.asString("type").equals("contributor") )
-						user.addRelation("roles", Registry.of(Role.class).get(uniqorn.Uniqorn.ROLE_CONTRIBUTOR)).addRelation("groups", Group.USERS);
+						user.addRelation("roles", Registry.of(Role.class).get(uniqorn.internal.Globals.ROLE_CONTRIBUTOR)).addRelation("groups", Group.USERS);
 					else if( data.asString("type").equals("manager") )
-						user.addRelation("roles", Registry.of(Role.class).get(uniqorn.Uniqorn.ROLE_MANAGER)).addRelation("groups", Group.USERS);
+						user.addRelation("roles", Registry.of(Role.class).get(uniqorn.internal.Globals.ROLE_MANAGER)).addRelation("groups", Group.USERS);
 					
 					return Data.map().put("id", user.id());
 				}
@@ -407,7 +407,7 @@ public class ManagerEndpoints
 					User.Type user = Registry.of(User.class).get(data.asString("id"));
 					if( user == null || user.internal() ) throw new HttpException(404, "Unknown user");
 					
-					if( !data.isEmpty("login") && (user.hasRole(uniqorn.Uniqorn.ROLE_MANAGER) || user.hasRole(uniqorn.Uniqorn.ROLE_CONTRIBUTOR)) )
+					if( !data.isEmpty("login") && (user.hasRole(uniqorn.internal.Globals.ROLE_MANAGER) || user.hasRole(uniqorn.internal.Globals.ROLE_CONTRIBUTOR)) )
 					{
 						if( Registry.of(User.class).get(data.asString("login")) != null &&  Registry.of(User.class).get(data.asString("login")) != user )
 							throw new HttpException(400, "Duplicate user login");
@@ -415,21 +415,21 @@ public class ManagerEndpoints
 						user.parameter("login", data.asString("login"));
 					}
 					
-					if( !data.isEmpty("type") && (user.hasRole(uniqorn.Uniqorn.ROLE_MANAGER) || user.hasRole(uniqorn.Uniqorn.ROLE_CONTRIBUTOR)) )
+					if( !data.isEmpty("type") && (user.hasRole(uniqorn.internal.Globals.ROLE_MANAGER) || user.hasRole(uniqorn.internal.Globals.ROLE_CONTRIBUTOR)) )
 					{
 						// check for last manager
-						if( user.hasRole(uniqorn.Uniqorn.ROLE_MANAGER) &&
+						if( user.hasRole(uniqorn.internal.Globals.ROLE_MANAGER) &&
 							!data.asString("type").equals("manager") && 
-							Registry.of(User.class).filter(u -> u.hasRole(uniqorn.Uniqorn.ROLE_MANAGER)).size() == 1 )
+							Registry.of(User.class).filter(u -> u.hasRole(uniqorn.internal.Globals.ROLE_MANAGER)).size() == 1 )
 							throw new HttpException(400, "Cannot change level of last manager");
 						
-						user.removeRelation("roles", uniqorn.Uniqorn.ROLE_MANAGER);
-						user.removeRelation("roles", uniqorn.Uniqorn.ROLE_CONTRIBUTOR);
+						user.removeRelation("roles", uniqorn.internal.Globals.ROLE_MANAGER);
+						user.removeRelation("roles", uniqorn.internal.Globals.ROLE_CONTRIBUTOR);
 						
 						if( data.asString("type").equals("contributor") )
-							user.addRelation("roles", Registry.of(Role.class).get(uniqorn.Uniqorn.ROLE_CONTRIBUTOR));
+							user.addRelation("roles", Registry.of(Role.class).get(uniqorn.internal.Globals.ROLE_CONTRIBUTOR));
 						else if( data.asString("type").equals("manager") )
-							user.addRelation("roles", Registry.of(Role.class).get(uniqorn.Uniqorn.ROLE_MANAGER));
+							user.addRelation("roles", Registry.of(Role.class).get(uniqorn.internal.Globals.ROLE_MANAGER));
 					}
 					
 					if( !data.isEmpty("name") )
@@ -461,7 +461,7 @@ public class ManagerEndpoints
 					User.Type user = Registry.of(User.class).get(data.asString("id"));
 					if( user == null || user.internal() ) return Data.map().put("success", true);
 					
-					if( user.hasRole(uniqorn.Uniqorn.ROLE_MANAGER) && Registry.of(User.class).filter(u -> u.hasRole(uniqorn.Uniqorn.ROLE_MANAGER)).size() == 1 )
+					if( user.hasRole(uniqorn.internal.Globals.ROLE_MANAGER) && Registry.of(User.class).filter(u -> u.hasRole(uniqorn.internal.Globals.ROLE_MANAGER)).size() == 1 )
 						throw new HttpException(400, "Cannot remove the last manager");
 					
 					Registry.of(User.class).remove(user);
@@ -495,7 +495,7 @@ public class ManagerEndpoints
 				synchronized(_User.class)
 				{
 					User.Type user = Registry.of(User.class).get(data.asString("id"));
-					if( user == null || user.internal() || !user.hasRole(uniqorn.Uniqorn.ROLE_CONSUMER) ) throw new HttpException(404, "Unknown user");
+					if( user == null || user.internal() || !user.hasRole(uniqorn.internal.Globals.ROLE_CONSUMER) ) throw new HttpException(404, "Unknown user");
 					
 					user.clearRelation("groups");
 					for( Data name : data.get("groups") )
@@ -535,12 +535,12 @@ public class ManagerEndpoints
 				synchronized(_User.class)
 				{
 					User.Type user = Registry.of(User.class).get(data.asString("id"));
-					if( user == null || user.internal() || !user.hasRole(uniqorn.Uniqorn.ROLE_CONSUMER) ) throw new HttpException(404, "Unknown user");
+					if( user == null || user.internal() || !user.hasRole(uniqorn.internal.Globals.ROLE_CONSUMER) ) throw new HttpException(404, "Unknown user");
 					
 					user.clearRelation("roles");
 					
 					// CAUTION : we need to re-set the ROLE_CONSUMER !
-					user.addRelation("roles", Registry.of(Role.class).get(uniqorn.Uniqorn.ROLE_CONSUMER));
+					user.addRelation("roles", Registry.of(Role.class).get(uniqorn.internal.Globals.ROLE_CONSUMER));
 					
 					for( Data name : data.get("roles") )
 					{
@@ -573,7 +573,7 @@ public class ManagerEndpoints
 				synchronized(_User.class)
 				{
 					User.Type user = Registry.of(User.class).get(data.asString("id"));
-					if( user == null || user.internal() || !user.hasRole(uniqorn.Uniqorn.ROLE_CONSUMER) ) throw new HttpException(404, "Unknown user");
+					if( user == null || user.internal() || !user.hasRole(uniqorn.internal.Globals.ROLE_CONSUMER) ) throw new HttpException(404, "Unknown user");
 					
 					Collection<Token> tokens = Manager.of(Security.class).listTokens(user);
 					String value = tokens.stream().findFirst().map(t -> t.value()).orElse(null);
@@ -603,7 +603,7 @@ public class ManagerEndpoints
 				{
 					User.Type user = Registry.of(User.class).get(data.asString("id"));
 					if( user == null || user.internal() ) throw new HttpException(404, "Unknown user");
-					if( !user.hasRole(uniqorn.Uniqorn.ROLE_CONTRIBUTOR) && !user.hasRole(uniqorn.Uniqorn.ROLE_MANAGER) ) throw new HttpException(404, "Unknown user");
+					if( !user.hasRole(uniqorn.internal.Globals.ROLE_CONTRIBUTOR) && !user.hasRole(uniqorn.internal.Globals.ROLE_MANAGER) ) throw new HttpException(404, "Unknown user");
 
 					// find the local provider
 					Provider.Type provider = Registry.of(Provider.class).get(p -> p.type().equals(StringUtils.toLowerCase(Provider.Local.class)));
@@ -645,10 +645,10 @@ public class ManagerEndpoints
 				synchronized(_User.class)
 				{
 					User.Type user = Registry.of(User.class).get(data.asString("id"));
-					if( user == null || user.internal() || !user.hasRole(uniqorn.Uniqorn.ROLE_CONSUMER) ) throw new HttpException(404, "Unknown user");
+					if( user == null || user.internal() || !user.hasRole(uniqorn.internal.Globals.ROLE_CONSUMER) ) throw new HttpException(404, "Unknown user");
 					
 					Manager.of(Security.class).clearTokens(user);
-					Token token = Manager.of(Security.class).generateToken(user, -1, true, "http", "topic");
+					Token token = Manager.of(Security.class).generateToken(user, -1, true, "http", "topic", "mcp");
 					
 					return Data.map().put("token", token.value());
 				}
