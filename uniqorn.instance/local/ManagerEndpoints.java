@@ -338,8 +338,16 @@ public class ManagerEndpoints
 						if( Registry.of(User.class).filter(u -> u.hasRole(uniqorn.internal.Globals.ROLE_CONSUMER)).size() >= Manager.of(Config.class).get(Api.class, "consumers").asInt() )
 							throw new HttpException(429, "Maximum number of consumer users reached");
 						
-						// consumer have random login
-						data.put("login", Manager.of(Security.class).randomHash());
+						if( data.isEmpty("login") )
+						{
+							// consumer have random login if not defined explicitly
+							data.put("login", Manager.of(Security.class).randomHash());
+						}
+						else
+						{
+							if( Registry.of(User.class).get(u -> u.name().equals(data.asString("login")) || u.login().equals(data.asString("login"))) != null )
+								throw new HttpException(400, "Duplicate user");
+						}
 					}
 					else
 					{
@@ -603,7 +611,9 @@ public class ManagerEndpoints
 				{
 					User.Type user = Registry.of(User.class).get(data.asString("id"));
 					if( user == null || user.internal() ) throw new HttpException(404, "Unknown user");
-					if( !user.hasRole(uniqorn.internal.Globals.ROLE_CONTRIBUTOR) && !user.hasRole(uniqorn.internal.Globals.ROLE_MANAGER) ) throw new HttpException(404, "Unknown user");
+					if( !user.hasRole(uniqorn.internal.Globals.ROLE_CONTRIBUTOR) && 
+						!user.hasRole(uniqorn.internal.Globals.ROLE_MANAGER) &&
+						!user.hasRole(uniqorn.internal.Globals.ROLE_CONSUMER) ) throw new HttpException(404, "Unknown user");
 
 					// find the local provider
 					Provider.Type provider = Registry.of(Provider.class).get(p -> p.type().equals(StringUtils.toLowerCase(Provider.Local.class)));
@@ -626,6 +636,57 @@ public class ManagerEndpoints
 			})
 			.url(ROOT + "/user/{id}/password")
 			.method("PATCH")
+			;
+		
+		private static final Endpoint.Rest.Type userTag = new Endpoint.Rest() { }
+			.template()
+			.summary("Set or unset a tag on the user")
+			.description("This endpoint can be used to set a tag attribute on a consumer user. If the tag value is empty, it is unset.")
+			.add(new Parameter("id")
+				.summary("Id")
+				.description("The user id")
+				.format(Parameter.Format.TEXT)
+				.rule(Parameter.Rule.ID)
+				.optional(false))
+			.add(new Parameter("tag")
+				.summary("Tag")
+				.description("The tag name")
+				.format(Parameter.Format.TEXT)
+				.rule(Parameter.Rule.ALPHANUM)
+				.max(30).min(1)
+				.optional(false))
+			.add(new Parameter("value")
+				.summary("Value")
+				.description("The tag value")
+				.format(Parameter.Format.TEXT)
+				.max(512).min(0)
+				.optional(true))
+			.create()
+			.<Rest.Type>cast()
+			.process(data ->
+			{
+				synchronized(_User.class)
+				{
+					User.Type user = Registry.of(User.class).get(data.asString("id"));
+					if( user == null || user.internal() || !user.hasRole(uniqorn.internal.Globals.ROLE_CONSUMER) ) throw new HttpException(404, "Unknown user");
+					
+					Data attributes = user.valueOf("attributes");
+					if( !attributes.isMap() )
+					{
+						attributes = Data.map();
+						user.parameter("attributes", attributes);
+					}
+					
+					if( data.isEmpty("value") )
+						attributes.remove(data.asString("tag"));
+					else
+						attributes.put(data.asString("tag"), data.get("value"));
+					
+					return Data.map().put("success", true);
+				}
+			})
+			.url(ROOT + "/user/{id}/tag")
+			.method("POST")
 			;
 			
 		private static final Endpoint.Rest.Type userRotate = new Endpoint.Rest() { }
