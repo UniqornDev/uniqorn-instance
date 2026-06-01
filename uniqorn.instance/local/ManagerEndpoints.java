@@ -817,9 +817,7 @@ public class ManagerEndpoints
 					attributes.clear();
 					for( Map.Entry<String, Data> entry : tags.entrySet() )
 						attributes.put(entry.getKey(), entry.getValue().asString());
-System.out.println("========= WRITE");
-System.out.println(attributes + " ---- " + tags);
-System.out.println(user.valueOf("attributes"));
+					
 					return Data.map().put("success", true);
 				}
 			})
