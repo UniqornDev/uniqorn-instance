@@ -211,6 +211,7 @@ export default {
 	'security.consumer.tag.remove.confirm': "Remove tag <em>{}</em>?",
 	'security.consumer.tag.remove.success': "Tag removed",
 	'security.consumer.tag.remove.error': "Could not remove tag",
+	'security.consumer.tags.edit': "Edit tags",
 
 	'me.logout': "Logout",
 	'me.info': "User information",
