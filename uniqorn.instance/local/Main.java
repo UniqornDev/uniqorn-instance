@@ -39,6 +39,8 @@ import aeonics.util.Snapshotable.SnapshotMode;
 import aeonics.git.Git;
 import aeonics.git.GitRepo;
 import aeonics.git.Operations;
+import aeonics.http.HttpException;
+import aeonics.http.Router;
 import aeonics.mcp.Mcp;
 import uniqorn.Api;
 import uniqorn.Endpoint;
@@ -199,8 +201,7 @@ public class Main extends Plugin
 		try {
 			Factory.of(Storage.class).get(uniqorn.storage.File.class).create(Data.map().put("id", Constants.LOCAL_STORAGE).put("parameters", 
 				Data.map().put("root", Manager.of(Config.class).get(Api.class, "rootstorage").asString() + "/" + Manager.of(Config.class).get(Api.class, "storage").asString())))
-				.name("Local Storage").internal(true).snapshotMode(SnapshotMode.NONE)
-				.<Storage.Type>cast().put(".empty", "");
+				.name("Local Storage").internal(true).snapshotMode(SnapshotMode.NONE);
 		} catch (Exception e) { Manager.of(Logger.class).severe(Api.class, e); }
 		
 		try {
@@ -215,7 +216,7 @@ public class Main extends Plugin
 		try {
 			Factory.of(Storage.class).get(uniqorn.storage.File.class).create(Data.map().put("id", Constants.APP_STORAGE).put("parameters",
 				Data.map().put("root", Manager.of(Config.class).get(Api.class, "rootstorage").asString() + "/" + Manager.of(Config.class).get(Api.class, "apps").asString())))
-				.name("App Storage").internal(true).snapshotMode(SnapshotMode.NONE);
+				.name("www").internal(true).snapshotMode(SnapshotMode.NONE);
 		} catch (Exception e) { Manager.of(Logger.class).severe(Api.class, e); }
 	}
 	
@@ -250,11 +251,6 @@ public class Main extends Plugin
 
 		// Set up App Storage for static assets
 		GitSync.appStorage = Registry.of(Storage.class).get(Constants.APP_STORAGE);
-
-		new aeonics.http.Endpoint.File().template().create()
-			.url("/app/")
-			.internal(true).snapshotMode(SnapshotMode.NONE)
-			.addRelation("storage", Registry.of(Storage.class).get(Constants.APP_STORAGE));
 
 		// Initial sync of apps files from git to disk
 		try
@@ -295,7 +291,7 @@ public class Main extends Plugin
 		}), 1, ChronoUnit.HOURS);
 		
 		setDefaultsIfNeeded();
-		
+		setStaticAssetsRouting();
 		AdminEndpoints.register();
 		
 		User.Type admin = Registry.of(User.class).get((u) -> u.login().equals(Manager.of(Config.class).get(Security.class, "defaultadmin").asString()));
@@ -333,6 +329,45 @@ public class Main extends Plugin
 			// flag as initialized
 			c.set(Api.class, "initialized", true);
 		}
+	}
+	
+	private void setStaticAssetsRouting()
+	{
+		aeonics.http.Endpoint.Type userAssets = new aeonics.http.Endpoint.File().template().create()
+			.snapshotMode(SnapshotMode.NONE)
+			.addRelation("storage", Registry.of(Storage.class).get(Constants.APP_STORAGE))
+			.cast();
+		Registry.of(aeonics.http.Endpoint.class).remove(userAssets);
+		userAssets.internal(true);
+		
+		// get the default https router by known id
+		Router.Type router = Registry.of(Step.class).get("10000000-1b00000000000000");
+		if( router == null )
+		{
+			Manager.of(Logger.class).warning(Api.class, "Default router for user static assets could not be set.");
+			return;
+		}
+		
+		router.onNotFound(message ->
+		{
+			String path = message.content().asString("path");
+			if( path.equals("/ae") || path.startsWith("/ae/") 
+				|| path.equals("/oauth") || path.startsWith("/oauth/")
+				|| path.equals("/panel") || path.startsWith("/panel/")
+				|| path.equals("/.well-known") || path.startsWith("/.well-known") )
+				return null;
+			
+			try
+			{
+				return userAssets.process(message);
+			}
+			catch(HttpException e)
+			{
+				// change the path to hardcoded default 404.html
+				message.content().put("path", "/404.html");
+				return userAssets.process(message).put("code", 404);
+			}
+		});
 	}
 	
 	private void recompile()
@@ -520,7 +555,7 @@ public class Main extends Plugin
 								zip.write(s.get(Manager.of(Config.class).get(Api.class, "logs").asString() + "/" + file));
 								zip.finish();
 							}
-							s.put(zname, out.toByteArray());
+							s.put(Manager.of(Config.class).get(Api.class, "logs").asString() + "/" + zname, out.toByteArray());
 							s.remove(Manager.of(Config.class).get(Api.class, "logs").asString() + "/" + file);
 						}
 					}
