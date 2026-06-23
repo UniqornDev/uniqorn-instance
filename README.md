@@ -155,7 +155,7 @@ the trust boundary is git auth, not sandboxing.
 
 In a self-hosted deployment, you own the system and you control what runs.
 On our hosted instances, we impose
-[language restrictions](https://uniqorn.dev/doc#start-restrict) and isolation
+[code restrictions](https://uniqorn.dev/doc#start-restrict) and isolation
 so accidental footguns can't compromise the host or other tenants.
 
 If you see something, say something. Disclosure in `SECURITY.md`. SBOM in `bom.json`.

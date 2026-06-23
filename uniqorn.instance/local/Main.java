@@ -11,6 +11,7 @@ import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.Collection;
+import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -370,8 +371,51 @@ public class Main extends Plugin
 		});
 	}
 	
+	private static final String[] DENIED_PACKAGES = {
+		"java.lang.reflect.", "java.lang.foreign.", "java.lang.instrument.", "java.lang.management.", "java.lang.module.",
+		"java.nio.file.", "java.nio.channels.", "java.net.",
+		"sun.", "com.sun.", "jdk.",
+		"javax.script.", "javax.tools.", "javax.management.", "javax.naming.", "java.rmi.", "org.graalvm.",
+		"aeonics.jit.", "aeonics.manager.", "aeonics.template."
+	};
+
+	private static final Set<String> DENIED_CLASSES = Set.of(
+		"java.lang.ClassLoader", "java.lang.Module", "java.lang.ModuleLayer",
+		"java.util.ServiceLoader", "java.lang.SecurityManager",
+		"java.security.AccessController", "java.security.Permission", "java.security.ProtectionDomain",
+		"java.lang.Runtime", "java.lang.Process", "java.lang.ProcessBuilder", "java.lang.ProcessHandle",
+		"java.io.File", "java.io.FileInputStream", "java.io.FileOutputStream", "java.io.FileReader",
+		"java.io.FileWriter", "java.io.RandomAccessFile", "java.io.Console",
+		"java.io.ObjectInputStream", "java.io.ObjectOutputStream", "java.io.Serializable", "java.io.Externalizable",
+		"java.lang.Thread", "java.lang.ThreadLocal", "java.lang.ThreadGroup",
+		"aeonics.entity.Registry", "aeonics.entity.Entity", "aeonics.Plugin"
+	);
+
 	private void recompile()
 	{
+		Config config = Manager.of(Config.class);
+		String plan = config.get(Api.class, "plan").asString();
+		if( plan.equals(Constants.PLAN_TRIAL) || plan.equals(Constants.PLAN_PERSONAL) )
+		{
+			aeonics.jit.policy.Policy.Type policy = new aeonics.jit.policy.Policy().template().create(Data.map())
+				.internal(true)
+				.<aeonics.jit.policy.Policy.Type>cast();
+			policy.inspector(classes ->
+			{
+				for( String c : classes )
+				{
+					if( DENIED_CLASSES.contains(c) )
+						throw new HttpException(422, "Use of restricted type: " + c);
+					for( String p : DENIED_PACKAGES )
+						if( c.startsWith(p) )
+							throw new HttpException(422, "Use of restricted type: " + c);
+				}
+			});
+			config.set(Api.class, "policy", policy.id());
+		}
+		else
+			config.set(Api.class, "policy", "");
+
 		// in case we boot from a restore point, then recompile all endpoints
 		for( Endpoint.Type e : Registry.of(Endpoint.class) )
 		{
