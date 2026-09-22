@@ -412,10 +412,10 @@ public class Main extends Plugin
 	 * the ones {@link Endpoint.Type#IMPORTS} injects into every endpoint, minus those refused below.
 	 */
 	private static final Set<String> ALLOWED_PACKAGES = Set.of(
-		"java.lang", "java.lang.annotation",
+		"java.lang", "java.lang.annotation", "java.lang.runtime",
 		// required by every lambda and every string concatenation, refined in DENIED_MEMBERS
 		"java.lang.invoke",
-		"java.math", "java.text",
+		"java.math", "java.text", "java.nio.charset",
 		"java.time", "java.time.chrono", "java.time.format", "java.time.temporal", "java.time.zone",
 		"java.util", "java.util.concurrent.atomic", "java.util.function", "java.util.regex", "java.util.stream",
 		"aeonics.data", "aeonics.entity", "aeonics.entity.security", "aeonics.util",
@@ -450,14 +450,16 @@ public class Main extends Plugin
 		"java.lang.invoke.MethodHandle.invoke", "java.lang.invoke.VarHandle",
 		"java.lang.invoke.ConstantBootstraps", "java.lang.invoke.SerializedLambda",
 		// native, process and runtime control
-		"java.lang.System.load", "java.lang.System.exit", "java.lang.System.getenv", "java.lang.System.getProperties",
+		"java.lang.System.load", "java.lang.System.exit", "java.lang.System.getenv",
+		"java.lang.System.getProp", "java.lang.System.set",
 		"java.lang.Runtime", "java.lang.Process",
 		// class loading and module introspection
 		"java.lang.ClassLoader", "java.lang.Module",
 		"java.lang.SecurityManager", "java.lang.StackWalker",
+		"java.lang.Throwable.getStackTrace", "java.lang.StackTraceElement",
 		"java.util.ServiceLoader", "java.util.ResourceBundle",
 		// threads
-		"java.lang.Thread",
+		"java.lang.Thread", "java.lang.ScopedValue", "java.util.Timer",
 		// framework internals and the entities carrying file, network and thread capability
 		"aeonics.entity.Registry", "aeonics.entity.Entity", "aeonics.entity.Step",
 		"aeonics.entity.Storage$File", "aeonics.entity.Storage$Memory", "aeonics.entity.Storage$Database"
