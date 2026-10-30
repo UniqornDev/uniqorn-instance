@@ -250,7 +250,8 @@ public class Main extends Plugin
 			.internal(true)
 			.snapshotMode(SnapshotMode.NONE)
 			.addRelation("storage", gitStorage);
-		Registry.of(GitRepo.class).get(Constants.GIT_REPO).<UniqornGitRepo.Type>cast().seed();
+		// Repository starts empty so any history can be pushed to it
+		//Registry.of(GitRepo.class).get(Constants.GIT_REPO).<UniqornGitRepo.Type>cast().seed();
 
 		// Create the Uniqorn MCP provider entity
 		Factory.of(Mcp.class).get(UniqornMcp.class).create(Data.map()
@@ -423,6 +424,24 @@ public class Main extends Plugin
 	);
 
 	/**
+	 * The types safe code may reach in a package that is not allowed as a whole. A listed type
+	 * allows its nested inner types with it.
+	 */
+	private static final Set<String> ALLOWED_TYPES = Set.of(
+		"java.util.concurrent.ConcurrentHashMap",
+		"java.util.concurrent.BlockingQueue", "java.util.concurrent.BlockingDeque",
+		"java.util.concurrent.ArrayBlockingQueue",
+		"java.util.concurrent.ConcurrentLinkedQueue", "java.util.concurrent.ConcurrentLinkedDeque",
+		"java.util.concurrent.LinkedBlockingQueue", "java.util.concurrent.LinkedBlockingDeque",
+		"java.net.URLEncoder", "java.net.URLDecoder",
+		"java.io.IOException", "java.io.UnsupportedEncodingException", "java.io.EOFException",
+		"java.io.Closeable",
+		"java.io.ByteArrayInputStream", "java.io.ByteArrayOutputStream",
+		"java.io.InputStream", "java.io.OutputStream",
+		"java.io.StringReader", "java.io.StringWriter"
+	);
+
+	/**
 	 * The members refused inside an allowed package, matched by prefix on {@code package.Class.member}.
 	 * <p>
 	 * An allowed package is not uniformly safe: capability sits on individual members, and the types
@@ -476,7 +495,10 @@ public class Main extends Plugin
 		int i = type.lastIndexOf('.');
 		if( i < 0 ) return false;
 		String container = type.substring(0, i);
-		return container.equals(module) || ALLOWED_PACKAGES.contains(container);
+		if( container.equals(module) || ALLOWED_PACKAGES.contains(container) ) return true;
+
+		int nested = type.indexOf('$');
+		return ALLOWED_TYPES.contains(nested < 0 ? type : type.substring(0, nested));
 	}
 
 	private void recompile()
