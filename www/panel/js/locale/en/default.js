@@ -437,9 +437,9 @@ export default {
 	'storage.aws.key': "Access Key",
 	'storage.aws.secret': "Secret",
 	'storage.git.flatten': "Compact History",
-	'storage.git.flatten.confirm': "<em>Whoa, easy!</em> Be careful with this.<br /><br />This will squash the entire git history into a single commit. "
-		+ "Your current files are untouched but all history is lost.<br />"
-		+ "Anyone with a clone will need to <em>re-clone</em> the repository.",
+	'storage.git.flatten.confirm': "<em>Whoa, easy!</em> Be careful with this.<br /><br />This will permanently delete all git history older than the latest commit, "
+		+ "including the previous versions of your endpoints.<br />"
+		+ "Your current files are untouched, and existing clones and other instances can still push.",
 	'storage.git.flatten.success': "Git history compacted",
 	'storage.git.flatten.error': "Could not compact git history",
 	'storage.git.reset': "Reset Repository",
@@ -484,12 +484,14 @@ export default {
 	'explorer.query.error': "Could not load data",
 
 	'metrics.title': "Metrics",
-	'metrics.explain': "Metrics are accumulated <em>per minute</em> and provide insights about the behavior of the platform.",
+	'metrics.explain': "Metrics are accumulated <em>per minute</em>, shown <em>per hour</em> for ranges over 2 days, and provide insights about the behavior of the platform.",
 	'metrics.clear': "Clear History",
 	'metrics.download': "Download",
 	'metrics.tab.api': "Endpoints",
 	'metrics.tab.user': "Users",
 	'metrics.tab.custom': "Custom",
+	'metrics.tab.asset': "Assets",
+	'metrics.graph.title.assets': "Total number of asset requests (hits)",
 	'metrics.graph.title.hits': "Total number of API calls (hits)",
 	'metrics.graph.hits': "Hits",
 	'metrics.graph.title.ratio': "Success / Error ratio (%)",
@@ -506,6 +508,7 @@ export default {
 	'metrics.graph.title.sum': "Cumulated sum of metric value",
 	'metrics.graph.sum': "Value",
 	'metrics.graph.serie.api': "Api Requests",
+	'metrics.graph.serie.asset': "Asset Requests",
 	'metrics.graph.serie.success': "Success",
 	'metrics.graph.serie.error': "Error",
 	'metrics.graph.serie.time': "Response time",
@@ -522,6 +525,8 @@ export default {
 	'metrics.range.length.4': "4 hours",
 	'metrics.range.length.8': "8 hours",
 	'metrics.range.length.24': "1 day",
+	'metrics.range.length.168': "1 week",
+	'metrics.range.length.720': "1 month",
 	
 	'': ""
 };

@@ -389,16 +389,30 @@ public class Main extends Plugin
 				|| path.equals("/panel") || path.startsWith("/panel/")
 				|| path.equals("/.well-known") || path.startsWith("/.well-known") )
 				return null;
-			
+
+			long start = System.nanoTime();
+			int code = 500;
 			try
 			{
-				return userAssets.process(message);
+				Data response = userAssets.process(message);
+				code = response.asInt("code");
+				return response;
 			}
 			catch(HttpException e)
 			{
+				code = 404;
 				// change the path to hardcoded default 404.html
 				message.content().put("path", "/404.html");
 				return userAssets.process(message).put("code", 404);
+			}
+			finally
+			{
+				// only paths that resolved to a stored file get their own entry, misses share one
+				Manager.of(Monitor.class).add(
+					Globals.MONITOR_CATEGORY,
+					Globals.MONITOR_TYPE_ASSET,
+					code < 400 ? message.content().asString("method") + " " + path : Globals.MONITOR_NOT_FOUND,
+					""+code, System.nanoTime()-start);
 			}
 		});
 	}
@@ -575,7 +589,9 @@ public class Main extends Plugin
 			return;
 		}
 		
-		final Object lock = new Object();
+		try { Metrics.boot(); }
+		catch(Exception e) { Manager.of(Logger.class).warning(Monitor.class, e); }
+
 		Destination.Type d = new Destination() { }
 			.template()
 			.summary("Metrics Aggregator")
@@ -589,29 +605,16 @@ public class Main extends Plugin
 			{
 				try
 				{
-					synchronized(lock)
-					{
-						Data data = message.content();
-						if( !data.isMap() || data.isEmpty() ) return;
+					Data data = message.content();
+					if( !data.isMap() || data.isEmpty() ) return;
 
-						long from = data.asLong("_from");
-						data = data.get(Globals.MONITOR_CATEGORY);
-						if( data.isEmpty() ) return;
-						data.put("_from", from);
+					long from = data.asLong("_from");
+					long to = data.asLong("_to");
+					data = data.get(Globals.MONITOR_CATEGORY);
+					if( data.isEmpty() ) return;
+					data.put("_from", from).put("_to", to);
 
-						ZonedDateTime time = Instant.ofEpochMilli(from).atZone(ZoneOffset.UTC);
-						String year = String.format("%04d", time.getYear());
-						String month = String.format("%02d", time.getMonthValue());
-						String day = String.format("%02d", time.getDayOfMonth());
-						
-						Storage.Type s = Registry.of(Storage.class).get(Constants.ROOT_STORAGE);
-						String path = Manager.of(Config.class).get(Api.class, "metrics").asString() + "/" + year + "/" + month + "/" + day + ".jz";
-						byte[] zip = s.get(path);
-						Data daily = zip == null ? Data.list() : Json.decode(StringUtils.decompress(zip));
-						daily.add(data);
-						zip = StringUtils.compress(daily.toString());
-						s.put(path, zip);
-					}
+					Metrics.write(data);
 				}
 				catch(Exception e)
 				{

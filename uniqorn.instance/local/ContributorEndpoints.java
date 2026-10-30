@@ -102,9 +102,15 @@ public class ContributorEndpoints
 				Provider.Type provider = Registry.of(Provider.class).get(p -> p.type().equals(StringUtils.toLowerCase(Provider.Local.class)));
 				if( provider == null ) throw new HttpException(500, "Security provider unavailable");
 
-				// verify current password
+				// verify current password, throttled like a login so a stolen token cannot brute force it
+				if( Manager.of(Security.class).isLocked(user.id()) ) throw new HttpException(429, "Too many attempts");
 				User.Type check = provider.authenticate(Data.map().put("username", user.login()).put("password", data.asString("current_password")));
-				if( check == null || !check.id().equals(user.id()) ) throw new HttpException(403, "Invalid current password");
+				if( check == null || !check.id().equals(user.id()) )
+				{
+					Manager.of(Security.class).recordFailedAuthentication(user.id());
+					throw new HttpException(403, "Invalid current password");
+				}
+				Manager.of(Security.class).recordSuccessfulAuthentication(user.id());
 
 				// leave and rejoin
 				provider.leave(user);

@@ -64,6 +64,8 @@ class MetricsPage extends Page
 						Node.option({value: 4*3600000}, Translator.get('metrics.range.length.4')),
 						Node.option({value: 8*3600000}, Translator.get('metrics.range.length.8')),
 						Node.option({value: 24*3600000}, Translator.get('metrics.range.length.24')),
+						Node.option({value: 168*3600000}, Translator.get('metrics.range.length.168')),
+						Node.option({value: 720*3600000}, Translator.get('metrics.range.length.720')),
 					]),
 					Node.button({className: 'raised', click: (e) => { e.preventDefault(); self.refresh(); }}, Translator.get('metrics.range.refresh'))
 				]),
@@ -72,7 +74,8 @@ class MetricsPage extends Page
 					Node.div({click: function(e) { self.switchTab(e.target); }}, [
 						Node.span(Translator.get('metrics.tab.api')),
 						Node.span(Translator.get('metrics.tab.user')),
-						Node.span(Translator.get('metrics.tab.custom'))
+						Node.span(Translator.get('metrics.tab.custom')),
+						Node.span(Translator.get('metrics.tab.asset'))
 					]),
 					Node.div([
 						Node.div({className: 'tabcontent', id: 'metrics_api'},
@@ -108,6 +111,18 @@ class MetricsPage extends Page
 							Node.canvas({className: 'graph4'}),
 							Node.h3(Translator.get('metrics.graph.title.table')),
 							Node.div({className: 'table'}, Node.table())
+						]),
+						Node.div({className: 'tabcontent', id: 'metrics_asset'},
+						[
+							Node.div(Node.select({className: 'drilldown', change: function() { self._drawGraph(); }}, [])),
+							Node.h3(Translator.get('metrics.graph.title.assets')),
+							Node.canvas({className: 'graph1'}),
+							Node.h3(Translator.get('metrics.graph.title.ratio')),
+							Node.canvas({className: 'graph2'}),
+							Node.h3(Translator.get('metrics.graph.title.time')),
+							Node.canvas({className: 'graph3'}),
+							Node.h3(Translator.get('metrics.graph.title.table')),
+							Node.div({className: 'table'}, Node.table())
 						])
 					])
 				])
@@ -129,11 +144,14 @@ class MetricsPage extends Page
 			self.data = result.response;
 			self._from = from;
 			self._to = to;
+			// slots are per minute up to 48h and per hour beyond
+			self._step = self.data.length ? self.data[0]._to - self.data[0]._from : (to - from <= 48*3600000 ? 60000 : 3600000);
 
 			// populate select box
 			var set1 = new Set();
 			var set2 = new Set();
 			var set3 = new Set();
+			var set4 = new Set();
 			self.data.forEach(slot =>
 			{
 				if( slot.endpoint )
@@ -142,6 +160,8 @@ class MetricsPage extends Page
 					Object.keys(slot.user).forEach(v => set2.add(v));
 				if( slot.custom )
 					Object.values(slot.custom).forEach(v => Object.keys(v).forEach(w => set3.add(w)));
+				if( slot.asset )
+					Object.keys(slot.asset).forEach(v => set4.add(v));
 			});
 			var s1 = self.dom.querySelector('#metrics_api select.drilldown');
 			while( s1.firstChild ) s1.firstChild.remove();
@@ -155,6 +175,10 @@ class MetricsPage extends Page
 			while( s3.firstChild ) s3.firstChild.remove();
 			s3.append(Node.option({value: ''}, Translator.get('metrics.graph.filter.all')));
 			[...set3].sort((a,b) => { return a > b ? 1 : -1; }).forEach(v => s3.append(Node.option({value: v}, safeHtml(v))));
+			var s4 = self.dom.querySelector('#metrics_asset select.drilldown');
+			while( s4.firstChild ) s4.firstChild.remove();
+			s4.append(Node.option({value: ''}, Translator.get('metrics.graph.filter.all')));
+			[...set4].sort((a,b) => { return a > b ? 1 : -1; }).forEach(v => s4.append(Node.option({value: v}, safeHtml(v))));
 
 			var index = parseInt(self.dom.querySelector('.tab').dataset.tab);
 			if( index == 1 )
@@ -163,6 +187,8 @@ class MetricsPage extends Page
 				self._drawGraph('user');
 			else if( index == 3 )
 				self._drawGraph('custom');
+			else if( index == 4 )
+				self._drawGraph('asset');
 
 			self.dom.classList.remove('wait');
 		}, (error) =>
@@ -185,6 +211,7 @@ class MetricsPage extends Page
 			if( index == 1 ) tab = 'api';
 			else if( index == 2 ) tab = 'user';
 			else if( index == 3 ) tab = 'custom';
+			else if( index == 4 ) tab = 'asset';
 		}
 
 		if( this.graph1 ) { this.graph1.destroy(); this.graph1 = null; }
@@ -216,8 +243,16 @@ class MetricsPage extends Page
 			category = "custom";
 			filter2 = this.dom.querySelector('#metrics_custom select.drilldown').value;
 		}
+		else if( tab == 'asset' )
+		{
+			g1 = this.dom.querySelector('#metrics_asset canvas.graph1');
+			g2 = this.dom.querySelector('#metrics_asset canvas.graph2');
+			g3 = this.dom.querySelector('#metrics_asset canvas.graph3');
+			category = "asset";
+			filter1 = this.dom.querySelector('#metrics_asset select.drilldown').value;
+		}
 
-		var labels = self._getLabels(self._from, self._to);
+		var labels = self._getLabels(self._from, self._to, self._step);
 		var series = self._getData(self.data, category, labels, filter1, filter2);
 
 		if( g1 )
@@ -229,7 +264,7 @@ class MetricsPage extends Page
 				data: {
 					labels: labels,
 					datasets: [{
-						label: Translator.get('metrics.graph.serie.api'),
+						label: Translator.get(tab == 'asset' ? 'metrics.graph.serie.asset' : 'metrics.graph.serie.api'),
 						data: series.count,
 						borderColor: "#36a2eb",
 						backgroundColor: "#36a2eb50",
@@ -418,10 +453,10 @@ class MetricsPage extends Page
 		this._drawTable(self.data, category, filter1, filter2);
 	}
 
-	_getLabels(from, to)
+	_getLabels(from, to, step)
 	{
 		var times = [];
-		for( var i = new Date(from).setSeconds(0, 0); i < to; i += 60000 )
+		for( var i = from - (from % step); i < to; i += step )
 			times.push(i);
 		return times;
 	}
@@ -439,7 +474,7 @@ class MetricsPage extends Page
 		for( var i = 0; i < times.length; i++ )
 		{
 			while( j < data.length && data[j]._from < times[i] ) j++;
-			if( j >= data.length || data[j]._from > (i < times.length ? times[i+1] : times[i]+60000) || !data[j][name] )
+			if( j >= data.length || data[j]._from >= times[i] + this._step || !data[j][name] )
 			{
 				// missing data
 				errors.push(0);
@@ -466,7 +501,9 @@ class MetricsPage extends Page
 						{
 							s += v._count;
 							t += v._total;
-							if( v._total / v._count > m ) m = v._total / v._count;
+							// hourly slots carry the highest minute average of the hour
+							var avg = v._peak !== undefined ? v._peak : v._total / v._count;
+							if( avg > m ) m = avg;
 						}
 						else
 						{
@@ -509,6 +546,7 @@ class MetricsPage extends Page
 		if( name == 'endpoint' ) table = this.dom.querySelector('#metrics_api table');
 		else if( name == 'user' ) table = this.dom.querySelector('#metrics_user table');
 		else if( name == 'custom' ) table = this.dom.querySelector('#metrics_custom table');
+		else if( name == 'asset' ) table = this.dom.querySelector('#metrics_asset table');
 		if( !table ) return;
 
 		while( table.firstChild ) table.firstChild.remove();
@@ -521,7 +559,7 @@ class MetricsPage extends Page
 
 		data.forEach(slot =>
 		{
-			if( slot._from < self._from || slot._from > self._to || !slot[name] ) return;
+			if( slot._to <= self._from || slot._from > self._to || !slot[name] ) return;
 			Object.entries(slot[name]).forEach(([e, d]) =>
 			{
 				if( filter1 && e != filter1 ) return;
@@ -582,6 +620,7 @@ class MetricsPage extends Page
 		if( index == 1 ) this._drawGraph('api');
 		else if( index == 2 ) this._drawGraph('user');
 		else if( index == 3 ) this._drawGraph('custom');
+		else if( index == 4 ) this._drawGraph('asset');
 	}
 
 	codeMetrics()

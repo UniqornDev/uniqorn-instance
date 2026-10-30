@@ -932,53 +932,10 @@ public class ManagerEndpoints
 				if( Manager.of(Config.class).get(Api.class, "plan").asString().equals(Constants.PLAN_TRIAL) )
 					throw new HttpException(429, "Not available in current plan");
 				
-				synchronized(_Metrics.class)
-				{
-					long from = data.asLong("until");
-					ZonedDateTime time = Instant.ofEpochMilli(from).atZone(ZoneOffset.UTC);
-					int year = time.getYear();
-					int month = time.getMonthValue();
-					int day = time.getDayOfMonth();
-					
-					Storage.Type s = Registry.of(Storage.class).get(Constants.ROOT_STORAGE);
-					
-					Collection<String> years = s.tree(Manager.of(Config.class).get(Api.class, "metrics").asString() + "/");
-					for( String y : years )
-					{
-						if( !y.endsWith("/") || y.length() != 5 || !StringUtils.isInteger(y.substring(0, 4)) ) continue;
-						int sy = Integer.parseInt(y.substring(0, 4));
-						
-						if( sy < year )
-							s.remove(Manager.of(Config.class).get(Api.class, "metrics").asString() + "/" + y);
-						else if( sy == year )
-						{
-							Collection<String> months = s.tree(Manager.of(Config.class).get(Api.class, "metrics").asString() + "/" + y);
-							for( String m : months )
-							{
-								if( !m.endsWith("/") || m.length() != 3 || !StringUtils.isInteger(m.substring(0, 2)) ) continue;
-								int sm = Integer.parseInt(m.substring(0, 2));
-								
-								if( sm < month )
-									s.remove(Manager.of(Config.class).get(Api.class, "metrics").asString() + "/" + y + "/" + m);
-								else if( sm == month )
-								{
-									Collection<String> days = s.tree(Manager.of(Config.class).get(Api.class, "metrics").asString() + "/" + y + "/" + m);
-									for( String d : days )
-									{
-										if( !d.endsWith(".jz") || d.length() != 5 || !StringUtils.isInteger(d.substring(0, 2)) ) continue;
-										int sd = Integer.parseInt(d.substring(0, 2));
-										
-										if( sd < day )
-											s.remove(Manager.of(Config.class).get(Api.class, "metrics").asString() + "/" + y + "/" + m + "/" + d);
-									}
-								}
-							}
-						}
-					}
-					Manager.of(Logger.class).info(Api.class, "Metrics cleared by " + user.login());
-					
-					return Data.map().put("success", true);
-				}
+				Metrics.clear(data.asLong("until"));
+				Manager.of(Logger.class).info(Api.class, "Metrics cleared by " + user.login());
+
+				return Data.map().put("success", true);
 			})
 			.url(ROOT + "/metrics")
 			.method("DELETE")
@@ -987,7 +944,7 @@ public class ManagerEndpoints
 		private static final Endpoint.Rest.Type metricsDownload = new Endpoint.Rest() { }
 			.template()
 			.summary("Download metrics")
-			.description("This endpoint returns a zip file of metrics between two dates.")
+			.description("This endpoint returns a zip file of metrics between two dates, with one JSON lines file of minute slots per day.")
 			.add(new Parameter("from")
 				.summary("From")
 				.description("The start date timestamp in milliseconds (inclusive). Hours and smaller units are ignored as if they were zero.")
@@ -1007,59 +964,23 @@ public class ManagerEndpoints
 				if( Manager.of(Config.class).get(Api.class, "plan").asString().equals(Constants.PLAN_TRIAL) )
 					throw new HttpException(429, "Not available in current plan");
 				
-				synchronized(_Metrics.class)
+				long from = data.asLong("from");
+				long to = data.asLong("to");
+				if( from > to ) throw new HttpException(400, "Invalid date range");
+
+				ByteArrayOutputStream file = new ByteArrayOutputStream();
+				try( ZipOutputStream zip = new ZipOutputStream(file) )
 				{
-					long from = data.asLong("from");
-					ZonedDateTime time_from = Instant.ofEpochMilli(from).atZone(ZoneOffset.UTC);
-					int year_from = time_from.getYear();
-					int month_from = time_from.getMonthValue();
-					int day_from = time_from.getDayOfMonth();
-					
-					long to = data.asLong("to");
-					ZonedDateTime time_to = Instant.ofEpochMilli(to).atZone(ZoneOffset.UTC);
-					int year_to = time_to.getYear();
-					int month_to = time_to.getMonthValue();
-					int day_to = time_to.getDayOfMonth();
-					
-					if( from > to ) throw new HttpException(400, "Invalid date range");
-					
-					Storage.Type s = Registry.of(Storage.class).get(Constants.ROOT_STORAGE);
-					
-					ByteArrayOutputStream file = new ByteArrayOutputStream();
-					try( ZipOutputStream zip = new ZipOutputStream(file) )
-					{
-						for( int y = year_from; y <= year_to; y++ )
-						{
-							int mf = y == year_from ? month_from : 1;
-							int mt = y == year_to ? month_to : 12;
-							for( int m = mf; m <= mt; m++ )
-							{
-								int df = y == year_from && m == month_from ? day_from : 1;
-								int dt = y == year_to && m == month_to ? day_to : 31;
-								for( int d = df; d <= dt; d++ )
-								{
-									String path = Manager.of(Config.class).get(Api.class, "metrics").asString() + "/" + 
-										String.format("%04d", y) + "/" + 
-										String.format("%02d", m) + "/" + 
-										String.format("%02d", d) + ".jz";
-									byte[] raw = s.get(path);
-									if( raw == null ) continue;
-									
-									zip.putNextEntry(new ZipEntry(String.format("%04d", y)+"-"+String.format("%02d", m)+"-"+String.format("%02d", d)+".json"));
-									zip.write(StringUtils.decompress(raw).getBytes(StandardCharsets.UTF_8));
-								}
-							}
-						}
-						zip.finish();
-						
-						return Data.map()
-							.put("isHttpResponse", true)
-							.put("code", 200)
-							.put("body", new String(file.toByteArray(), StandardCharsets.ISO_8859_1))
-							.put("mime", "application/zip")
-							.put("headers", Data.map().put("Content-Disposition", "attachment; filename=\"metrics.zip\""));
-					}
+					Metrics.download(from, to, zip);
+					zip.finish();
 				}
+
+				return Data.map()
+					.put("isHttpResponse", true)
+					.put("code", 200)
+					.put("body", new String(file.toByteArray(), StandardCharsets.ISO_8859_1))
+					.put("mime", "application/zip")
+					.put("headers", Data.map().put("Content-Disposition", "attachment; filename=\"metrics.zip\""));
 			})
 			.url(ROOT + "/metrics/download")
 			.method("GET")
@@ -1068,7 +989,7 @@ public class ManagerEndpoints
 		private static final Endpoint.Rest.Type metricsFetch = new Endpoint.Rest() { }
 			.template()
 			.summary("Fetch metrics")
-			.description("This endpoint returns all metrics between two dates.")
+			.description("This endpoint returns the metric slots overlapping two dates: one slot per minute for ranges up to 48 hours, one per hour beyond.")
 			.add(new Parameter("from")
 				.summary("From")
 				.description("The start date timestamp in milliseconds (inclusive).")
@@ -1088,54 +1009,12 @@ public class ManagerEndpoints
 				if( Manager.of(Config.class).get(Api.class, "plan").asString().equals(Constants.PLAN_TRIAL) )
 					throw new HttpException(429, "Not available in current plan");
 				
-				synchronized(_Metrics.class)
-				{
-					long from = data.asLong("from");
-					ZonedDateTime time_from = Instant.ofEpochMilli(from).atZone(ZoneOffset.UTC);
-					int year_from = time_from.getYear();
-					int month_from = time_from.getMonthValue();
-					int day_from = time_from.getDayOfMonth();
-					
-					long to = data.asLong("to");
-					ZonedDateTime time_to = Instant.ofEpochMilli(to).atZone(ZoneOffset.UTC);
-					int year_to = time_to.getYear();
-					int month_to = time_to.getMonthValue();
-					int day_to = time_to.getDayOfMonth();
-					
-					if( from > to ) throw new HttpException(400, "Invalid date range");
-					if( (to - from) > 8640000000L ) throw new HttpException(400, "Date range too large. Max 100 days.");
-					
-					Storage.Type s = Registry.of(Storage.class).get(Constants.ROOT_STORAGE);
-					Data metrics = Data.list();
-					
-					for( int y = year_from; y <= year_to; y++ )
-					{
-						int mf = y == year_from ? month_from : 1;
-						int mt = y == year_to ? month_to : 12;
-						for( int m = mf; m <= mt; m++ )
-						{
-							int df = y == year_from && m == month_from ? day_from : 1;
-							int dt = y == year_to && m == month_to ? day_to : 31;
-							for( int d = df; d <= dt; d++ )
-							{
-								String path = Manager.of(Config.class).get(Api.class, "metrics").asString() + "/" + 
-									String.format("%04d", y) + "/" + 
-									String.format("%02d", m) + "/" + 
-									String.format("%02d", d) + ".jz";
-								byte[] zip = s.get(path);
-								if( zip == null ) continue;
-								Data daily = Json.decode(StringUtils.decompress(zip));
-								for( Data x : daily )
-								{
-									if( x.asLong("_from") >= from && x.asLong("_from") <= to )
-										metrics.add(x);
-								}
-							}
-						}
-					}
-					
-					return metrics;
-				}
+				long from = data.asLong("from");
+				long to = data.asLong("to");
+				if( from > to ) throw new HttpException(400, "Invalid date range");
+				if( (to - from) > 8640000000L ) throw new HttpException(400, "Date range too large. Max 100 days.");
+
+				return Metrics.read(from, to);
 			})
 			.url(ROOT + "/metrics")
 			.method("GET")
@@ -1297,17 +1176,28 @@ public class ManagerEndpoints
 
 		private static final Endpoint.Rest.Type flatten = new Endpoint.Rest() { }
 			.template()
-			.summary("Flatten git history")
-			.description("This endpoint squashes the entire git history into a single commit. The working tree is unchanged.")
+			.summary("Compact git history")
+			.description("This endpoint removes the git history older than the given depth from every branch and tag. "
+				+ "Retained commits keep their identity so existing clones and other instances can still push. "
+				+ "The working tree is unchanged.")
+			.add(new Parameter("depth")
+				.summary("Depth")
+				.description("The number of commits to keep from each branch and tag (default 1). "
+					+ "Zero keeps the complete history and only removes unreachable objects.")
+				.format(Parameter.Format.NUMBER)
+				.optional(true))
 			.create()
 			.<Rest.Type>cast()
 			.process(data ->
 			{
+				int depth = data.isEmpty("depth") ? 1 : data.asInt("depth");
+				if( depth < 0 ) throw new HttpException(400, "Invalid depth");
+
 				try
 				{
 					GitRepo.Type repo = Registry.of(GitRepo.class).get(Constants.GIT_REPO);
-					Operations.flatten(repo.store(), repo.root(), "tmp/" + repo.root());
-					return Data.map().put("success", true);
+					int removed = Operations.prune(repo.store(), repo.root(), depth);
+					return Data.map().put("success", true).put("removed", removed);
 				}
 				catch(Exception e)
 				{
