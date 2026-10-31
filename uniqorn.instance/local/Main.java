@@ -568,7 +568,7 @@ public class Main extends Plugin
 				try { x.updateHead(); }
 				catch(Exception ex)
 				{
-					Manager.of(Logger.class).warning(Endpoint.class, "Recompile endpoint {} failed with {}", x.id(), e);
+					Manager.of(Logger.class).warning(Endpoint.class, "Recompile endpoint {} failed with {}", x.id(), ex);
 				}
 			});
 		}

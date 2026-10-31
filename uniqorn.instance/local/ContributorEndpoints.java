@@ -752,7 +752,7 @@ public class ContributorEndpoints
 				
 				if( !data.isEmpty("workspace") )
 				{
-					Workspace.Type w = Registry.of(Workspace.class).get(data.asString("id"));
+					Workspace.Type w = Registry.of(Workspace.class).get(data.asString("workspace"));
 					if( w == null ) throw new HttpException(404, "Unknown workspace");
 					
 					for( Tuple<Entity, Data> e : w.relations("endpoints") )
