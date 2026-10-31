@@ -1062,7 +1062,9 @@ public class ManagerEndpoints
 					for( String file : files )
 					{
 						if( file.endsWith("/") ) continue;
-						if( ref.compareTo(file.substring(0, file.indexOf("."))) >= 0 )
+						int dot = file.indexOf(".");
+						if( dot <= 0 ) continue;
+						if( ref.compareTo(file.substring(0, dot)) > 0 )
 						{
 							if( file.endsWith(".log") )
 								s.put(Manager.of(Config.class).get(Api.class, "logs").asString() + "/" + file, "");
