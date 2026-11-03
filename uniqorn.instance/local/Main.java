@@ -266,14 +266,15 @@ public class Main extends Plugin
 		// Initial sync of apps files from git to disk
 		try
 		{
-			String www = Manager.of(Config.class).get(Api.class, "apps").asString();
 			for( String path : aeonics.git.Bare.list(gitStorage, gitRoot, null) )
 			{
-				if( path.startsWith("/" + www + "/") && !path.endsWith("/") )
+				// the same rule as on push decides which files are extracted, and where
+				String asset = GitSync.assetPath(path);
+				if( asset != null )
 				{
 					byte[] content = aeonics.git.Bare.file(gitStorage, gitRoot, path);
 					if( content != null && GitSync.appStorage != null )
-						GitSync.appStorage.put(path.substring(5), content);
+						GitSync.appStorage.put(asset, content);
 				}
 			}
 		} catch (Exception e) { Manager.of(Logger.class).warning(Api.class, "Could not extract initial apps files: " + e.getMessage()); }

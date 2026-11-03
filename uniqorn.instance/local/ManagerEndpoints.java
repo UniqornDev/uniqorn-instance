@@ -45,6 +45,7 @@ import aeonics.git.GitRepo;
 import aeonics.git.Operations;
 import uniqorn.Api;
 import uniqorn.Workspace;
+import uniqorn.internal.GitSync;
 import uniqorn.internal.UniqornGitRepo;
 
 @SuppressWarnings("unused")
@@ -1237,10 +1238,12 @@ public class ManagerEndpoints
 						// Re-extract www files from the re-initialized repo
 						for( String path : aeonics.git.Bare.list(repo.store(), repo.root(), null) )
 						{
-							if( path.startsWith("/www/") && !path.endsWith("/") )
+							// the same rule as on push decides which files are extracted, and where
+							String asset = GitSync.assetPath(path);
+							if( asset != null )
 							{
 								byte[] content = aeonics.git.Bare.file(repo.store(), repo.root(), path);
-								if( content != null ) appStore.put(path.substring(5), content);
+								if( content != null ) appStore.put(asset, content);
 							}
 						}
 					}
