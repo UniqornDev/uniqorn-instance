@@ -553,7 +553,7 @@ class StoragePage extends Page
 				]),
 				Node.p([
 					Node.span({className: 'title'}, Translator.get('storage.database.ssl')),
-					Node.span({className: 'text'}, !db.parameters.hasOwnProperty('ssl') || !!db.parameters.ssl ? Translator.get('yes') : Translator.get('no'))
+					Node.span({className: 'text'}, !!db.parameters.ssl ? Translator.get('yes') : Translator.get('no'))
 				]),
 				Node.p([
 					Node.span({className: 'title'}, Translator.get('storage.database.size')),
