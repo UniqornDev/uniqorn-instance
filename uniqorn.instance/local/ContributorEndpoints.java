@@ -54,6 +54,40 @@ public class ContributorEndpoints
 
 	private static GitRepo.Type repo() { return Registry.of(GitRepo.class).get("uniqorn"); }
 	
+	/**
+	 * Returns the app storage path of a file of the www folder, following the same rule as a push.
+	 * @param path the path relative to the www folder, as received
+	 * @return the path relative to the www folder
+	 * @throws HttpException 400 if the path is refused
+	 */
+	private static String wwwAsset(String path)
+	{
+		String asset = path == null ? null : GitSync.assetPath(GitSync.www + "/" + path);
+		if( asset == null ) throw new HttpException(400, "Invalid file path: directory entries, control characters, backslashes and empty, '.' or '..' segments are not allowed");
+		return asset;
+	}
+
+	/**
+	 * Quotes a table or column name for the SQL dialect of a database, so that it is always read as a
+	 * single identifier whatever characters it contains: backticks for MariaDB, double quotes for
+	 * SQLite and PostgreSQL, the quote character itself being doubled.
+	 * @param database the database
+	 * @param identifier the table or column name
+	 * @return the quoted identifier
+	 * @throws HttpException 400 if the database type is not supported or the name is empty or contains a NUL character
+	 */
+	private static String quoteIdentifier(Database.Type database, String identifier)
+	{
+		String quote;
+		if( database instanceof uniqorn.database.Mariadb.Type ) quote = "`";
+		else if( database instanceof uniqorn.database.Sqlite.Type || database instanceof uniqorn.database.Pgsql.Type ) quote = "\"";
+		else throw new HttpException(400, "Unsupported database type");
+		
+		if( identifier == null || identifier.isEmpty() || identifier.indexOf('\0') >= 0 )
+			throw new HttpException(400, "Invalid identifier");
+		return quote + identifier.replace(quote, quote + quote) + quote;
+	}
+
 	public static void register()
 	{
 		_Self.register();
@@ -1444,10 +1478,9 @@ public class ContributorEndpoints
 				
 				if( data.asString("type").equals("file") )
 				{
-					// normalize path
-					String path = Storage.normalize(data.get("parameters").asString("root"));
+					// the path is always under the storage root, whether it is given relative to it or already under it
 					String root = Manager.of(Config.class).get(Api.class, "rootstorage").asString() + "/" + Manager.of(Config.class).get(Api.class, "storage").asString();
-					if( !path.startsWith(root) ) path = Storage.resolve(root, path);
+					String path = Storage.resolve(root, Storage.relativize(root, data.get("parameters").asString("root")));
 					data.get("parameters").put("root", path);
 				}
 				
@@ -1611,10 +1644,9 @@ public class ContributorEndpoints
 				
 				if( data.asString("type").equals("sqlite") )
 				{
-					// normalize path
-					String path = Storage.normalize(data.get("parameters").asString("path"));
+					// the path is always under the storage root, whether it is given relative to it or already under it
 					String root = Manager.of(Config.class).get(Api.class, "rootstorage").asString() + "/" + Manager.of(Config.class).get(Api.class, "storage").asString();
-					if( !path.startsWith(root) ) path = Storage.resolve(root, path);
+					String path = Storage.resolve(root, Storage.relativize(root, data.get("parameters").asString("path")));
 					data.get("parameters").put("path", path);
 				}
 				
@@ -1829,15 +1861,18 @@ public class ContributorEndpoints
 					content = data.get("file").asString("content").getBytes(StandardCharsets.ISO_8859_1);
 				else
 					content = data.asString("file").getBytes(StandardCharsets.ISO_8859_1);
-				s.put(Storage.normalize(data.asString("path")), content);
-
 				if( data.asString("id").equals(Constants.APP_STORAGE) )
 				{
+					// the same rule as on push decides whether the file is accepted, and where
+					String asset = wwwAsset(data.asString("path"));
+					s.put(asset, content);
 					Bare.createFile(repo().store(), repo().root(),
-						"www/" + Storage.normalize(data.asString("path")),
+						GitSync.www + "/" + asset,
 						content, user.name() + " <" + user.login() + ">",
-						"Update " + data.asString("path"), null);
+						"Update " + asset, null);
 				}
+				else
+					s.put(Storage.normalize(data.asString("path")), content);
 
 				return Data.map().put("success", true);
 			})
@@ -1867,15 +1902,18 @@ public class ContributorEndpoints
 				Storage.Type s = Registry.of(Storage.class).get(data.asString("id"));
 				if( s == null || !s.type().startsWith("uniqorn.storage.") ) throw new HttpException(404, "Unknown storage");
 
-				s.remove(Storage.normalize(data.asString("path")));
-
 				if( data.asString("id").equals(Constants.APP_STORAGE) )
 				{
+					// the same rule as on push decides which file is named
+					String asset = wwwAsset(data.asString("path"));
+					s.remove(asset);
 					Bare.remove(repo().store(), repo().root(),
-						"www/" + Storage.normalize(data.asString("path")),
+						GitSync.www + "/" + asset,
 						user.name() + " <" + user.login() + ">",
-						"Remove " + data.asString("path"), null);
+						"Remove " + asset, null);
 				}
+				else
+					s.remove(Storage.normalize(data.asString("path")));
 
 				return Data.map().put("success", true);
 			})
@@ -2014,11 +2052,11 @@ public class ContributorEndpoints
 
 						if( "IS NULL".equals(op) || "IS NOT NULL".equals(op) )
 						{
-							where.append(canonical).append(" ").append(op);
+							where.append(quoteIdentifier(d, canonical)).append(" ").append(op);
 						}
 						else
 						{
-							where.append(canonical).append(" ").append(op).append(" ?");
+							where.append(quoteIdentifier(d, canonical)).append(" ").append(op).append(" ?");
 							params.add(filter.asString("value"));
 						}
 					}
@@ -2034,11 +2072,11 @@ public class ContributorEndpoints
 					if( canonical == null ) throw new HttpException(400, "Unknown order column: " + data.asString("orderBy"));
 					String dir = data.isEmpty("orderDir") ? "ASC" : data.asString("orderDir");
 					if( !"ASC".equals(dir) && !"DESC".equals(dir) ) dir = "ASC";
-					orderClause = " ORDER BY " + canonical + " " + dir;
+					orderClause = " ORDER BY " + quoteIdentifier(d, canonical) + " " + dir;
 				}
 
 				// data query
-				Data rows = d.query("SELECT * FROM " + tableName + whereClause + orderClause, params.toArray());
+				Data rows = d.query("SELECT * FROM " + quoteIdentifier(d, tableName) + whereClause + orderClause, params.toArray());
 
 				return Data.map().put("rows", rows).put("total", rows.size());
 			})
@@ -2098,14 +2136,14 @@ public class ContributorEndpoints
 					String canonical = columnMap.get(entry.getKey().toLowerCase());
 					if( canonical == null ) throw new HttpException(400, "Unknown column: " + entry.getKey());
 					if( cols.length() > 0 ) { cols.append(", "); placeholders.append(", "); }
-					cols.append(canonical);
+					cols.append(quoteIdentifier(d, canonical));
 					placeholders.append("?");
 					params.add(entry.getValue().isNull() ? null : entry.getValue().asString());
 				}
 
 				if( params.isEmpty() ) throw new HttpException(400, "No values provided");
 
-				d.query("INSERT INTO " + tableName + " (" + cols + ") VALUES (" + placeholders + ")", params.toArray());
+				d.query("INSERT INTO " + quoteIdentifier(d, tableName) + " (" + cols + ") VALUES (" + placeholders + ")", params.toArray());
 				return Data.map().put("success", true);
 			})
 			.url(ROOT + "/database/{id}/row")
@@ -2174,7 +2212,7 @@ public class ContributorEndpoints
 					String canonical = columnMap.get(entry.getKey().toLowerCase());
 					if( canonical == null ) throw new HttpException(400, "Unknown column: " + entry.getKey());
 					if( set.length() > 0 ) set.append(", ");
-					set.append(canonical).append(" = ?");
+					set.append(quoteIdentifier(d, canonical)).append(" = ?");
 					params.add(entry.getValue().isNull() ? null : entry.getValue().asString());
 				}
 
@@ -2189,13 +2227,13 @@ public class ContributorEndpoints
 					String canonical = primaryMap.get(entry.getKey().toLowerCase());
 					if( canonical == null ) throw new HttpException(400, "Invalid key column: " + entry.getKey());
 					if( where.length() > 0 ) where.append(" AND ");
-					where.append(canonical).append(" = ?");
+					where.append(quoteIdentifier(d, canonical)).append(" = ?");
 					params.add(entry.getValue().isNull() ? null : entry.getValue().asString());
 				}
 
 				if( where.length() == 0 ) throw new HttpException(400, "No primary key provided");
 
-				d.query("UPDATE " + tableName + " SET " + set + " WHERE " + where, params.toArray());
+				d.query("UPDATE " + quoteIdentifier(d, tableName) + " SET " + set + " WHERE " + where, params.toArray());
 				return Data.map().put("success", true);
 			})
 			.url(ROOT + "/database/{id}/row")
@@ -2253,13 +2291,13 @@ public class ContributorEndpoints
 					String canonical = primaryMap.get(entry.getKey().toLowerCase());
 					if( canonical == null ) throw new HttpException(400, "Invalid key column: " + entry.getKey());
 					if( where.length() > 0 ) where.append(" AND ");
-					where.append(canonical).append(" = ?");
+					where.append(quoteIdentifier(d, canonical)).append(" = ?");
 					params.add(entry.getValue().isNull() ? null : entry.getValue().asString());
 				}
 
 				if( where.length() == 0 ) throw new HttpException(400, "No primary key provided");
 
-				d.query("DELETE FROM " + tableName + " WHERE " + where, params.toArray());
+				d.query("DELETE FROM " + quoteIdentifier(d, tableName) + " WHERE " + where, params.toArray());
 				return Data.map().put("success", true);
 			})
 			.url(ROOT + "/database/{id}/row")
@@ -2348,10 +2386,11 @@ public class ContributorEndpoints
 					}
 				}
 				if( tableName == null ) throw new HttpException(400, "Unknown table: " + requestedTable);
+				String quotedTable = quoteIdentifier(d, tableName);
 
 				try
 				{
-					d.query("DROP TABLE " + tableName);
+					d.query("DROP TABLE " + quotedTable);
 					return Data.map().put("success", true);
 				}
 				catch(Exception e)

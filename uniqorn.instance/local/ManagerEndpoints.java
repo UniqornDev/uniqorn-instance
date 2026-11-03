@@ -481,10 +481,10 @@ public class ManagerEndpoints
 					
 					if( !data.isEmpty("type") && (user.hasRole(uniqorn.internal.Globals.ROLE_MANAGER) || user.hasRole(uniqorn.internal.Globals.ROLE_CONTRIBUTOR)) )
 					{
-						// check for last manager
+						// check for last manager, the superadmin is not counted
 						if( user.hasRole(uniqorn.internal.Globals.ROLE_MANAGER) &&
 							!data.asString("type").equals("manager") && 
-							Registry.of(User.class).filter(u -> u.hasRole(uniqorn.internal.Globals.ROLE_MANAGER)).size() == 1 )
+							Registry.of(User.class).filter(u -> !u.hasRole(Role.SUPERADMIN) && u.hasRole(uniqorn.internal.Globals.ROLE_MANAGER)).size() == 1 )
 							throw new HttpException(400, "Cannot change level of last manager");
 						
 						user.removeRelation("roles", uniqorn.internal.Globals.ROLE_MANAGER);
@@ -526,7 +526,8 @@ public class ManagerEndpoints
 					// the superadmin is unknown to managers
 					if( user == null || user.internal() || user.hasRole(Role.SUPERADMIN) ) return Data.map().put("success", true);
 					
-					if( user.hasRole(uniqorn.internal.Globals.ROLE_MANAGER) && Registry.of(User.class).filter(u -> u.hasRole(uniqorn.internal.Globals.ROLE_MANAGER)).size() == 1 )
+					// check for last manager, the superadmin is not counted
+					if( user.hasRole(uniqorn.internal.Globals.ROLE_MANAGER) && Registry.of(User.class).filter(u -> !u.hasRole(Role.SUPERADMIN) && u.hasRole(uniqorn.internal.Globals.ROLE_MANAGER)).size() == 1 )
 						throw new HttpException(400, "Cannot remove the last manager");
 					
 					Registry.of(User.class).remove(user);
