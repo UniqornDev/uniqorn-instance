@@ -336,8 +336,8 @@ public class ContributorEndpoints
 				
 				synchronized(Workspace.class)
 				{
-					if( !StringUtils.isComposedOf(data.asString("name"), "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.") )
-						throw new HttpException(400, "Invalid workspace name. Only alphanumeric and '-_.' is allowed");
+					if( !GitSync.isWorkspaceName(data.asString("name")) )
+						throw new HttpException(400, "Invalid workspace name. Only alphanumeric and '-_.' is allowed, except '.' and '..'");
 					
 					if( Registry.of(Workspace.class).size() >= Manager.of(Config.class).get(Api.class, "workspaces").asInt() )
 						throw new HttpException(429, "Maximum number of workspaces reached");
@@ -385,8 +385,8 @@ public class ContributorEndpoints
 			.<Rest.Type>cast()
 			.process((data, user) ->
 			{
-				if( !StringUtils.isComposedOf(data.asString("name"), "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.") )
-					throw new HttpException(400, "Invalid workspace name. Only alphanumeric and '-_.' is allowed");
+				if( !GitSync.isWorkspaceName(data.asString("name")) )
+					throw new HttpException(400, "Invalid workspace name. Only alphanumeric and '-_.' is allowed, except '.' and '..'");
 				
 				synchronized(Workspace.class)
 				{
