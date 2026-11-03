@@ -424,7 +424,7 @@ export default {
 	'storage.database.database': "Database",
 	'storage.database.username': "Username",
 	'storage.database.password': "Password",
-	'storage.database.ssl': "Require a verified TLS connection",
+	'storage.database.ssl': "Force SSL/TLS",
 	'storage.database.size': "Maximum connections",
 	'storage.database.path': "Path",
 	'storage.database.add.success': "Database created",
