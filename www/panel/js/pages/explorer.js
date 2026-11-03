@@ -362,13 +362,20 @@ export function open(storages, databases)
 		if( promises.length === 0 ) return;
 
 		content.classList.add('wait');
-		Promise.all(promises.map(function(p) { return p.then(function() { return true; }, function() { return false; }); })).then(function(results)
+		Promise.all(promises.map(function(p)
+		{
+			return p.then(function() { return null; }, function(error)
+			{
+				if( error.response && error.response.error && error.response.error.message )
+					return safeHtml(error.response.error.message);
+				return Translator.get('explorer.upload.error');
+			});
+		})).then(function(results)
 		{
 			content.classList.remove('wait');
-			var ok = results.filter(function(r) { return r; }).length;
-			var fail = results.length - ok;
-			if( ok > 0 ) Notify.success(Translator.get('explorer.upload.success'));
-			if( fail > 0 ) Notify.error(Translator.get('explorer.upload.error'));
+			var errors = results.filter(function(r) { return r !== null; });
+			if( errors.length < results.length ) Notify.success(Translator.get('explorer.upload.success'));
+			errors.filter(function(e, i) { return errors.indexOf(e) === i; }).forEach(function(e) { Notify.error(e); });
 			refresh();
 		});
 	}
