@@ -59,6 +59,7 @@ public class Main extends Plugin
 	{
 		Lifecycle.on(Phase.LOAD, this::onLoad);
 		Lifecycle.on(Phase.CONFIG, this::onConfig);
+		Lifecycle.before(Phase.RUN, this::createDefaultPolicies);
 		Lifecycle.on(Phase.RUN, this::onRun);
 		Lifecycle.after(Phase.RUN, this::setupMetrics);
 		Lifecycle.after(Phase.RUN, this::setupLogs);
@@ -333,6 +334,40 @@ public class Main extends Plugin
 		}
 	}
 
+	/**
+	 * Creates the default deny policies on the first boot, each with its rule.
+	 * The listeners start in the RUN phase: the policies must exist before, so that no request
+	 * reaches the contributor or manager apis while they are missing.
+	 */
+	private void createDefaultPolicies()
+	{
+		if( Manager.of(Config.class).get(Api.class, "initialized").asBool() ) return;
+		
+		Role.Type manager = Registry.of(Role.class).get(Globals.ROLE_MANAGER);
+		Role.Type contributor = Registry.of(Role.class).get(Globals.ROLE_CONTRIBUTOR);
+		
+		// restrict access to contributor api
+		Rule.Type contributorRule = new Rule.And().template().create()
+			.addRelation("rules", new Rule.MatchContext().template().create(Data.map().put("parameters", Data.map().put("property", "path").put("value", ContributorEndpoints.ROOT + "/#").put("wildcard", true))))
+			.addRelation("rules", new Rule.Not().template().create().addRelation("rule", new Rule.Role().template().create(Data.map().put("parameters", Data.map().put("role", manager.id())))))
+			.addRelation("rules", new Rule.Not().template().create().addRelation("rule", new Rule.Role().template().create(Data.map().put("parameters", Data.map().put("role", contributor.id())))))
+			.cast();
+		new Policy.Deny().template().create(Data.map()
+				.put("parameters", Data.map().put("scope", "http"))
+				.put("relationships", Data.map().put("rule", Data.list().add(Data.map().put("id", contributorRule.id())))))
+			.name("Restrict contributor apis");
+		
+		// restrict access to manager api
+		Rule.Type managerRule = new Rule.And().template().create()
+			.addRelation("rules", new Rule.MatchContext().template().create(Data.map().put("parameters", Data.map().put("property", "path").put("value", ManagerEndpoints.ROOT + "/#").put("wildcard", true))))
+			.addRelation("rules", new Rule.Not().template().create().addRelation("rule", new Rule.Role().template().create(Data.map().put("parameters", Data.map().put("role", manager.id())))))
+			.cast();
+		new Policy.Deny().template().create(Data.map()
+				.put("parameters", Data.map().put("scope", "http"))
+				.put("relationships", Data.map().put("rule", Data.list().add(Data.map().put("id", managerRule.id())))))
+			.name("Restrict manager apis");
+	}
+	
 	private void setDefaultsIfNeeded()
 	{
 		Config c = Manager.of(Config.class);
@@ -341,22 +376,7 @@ public class Main extends Plugin
 			Role.Type manager = Registry.of(Role.class).get(Globals.ROLE_MANAGER);
 			Role.Type contributor = Registry.of(Role.class).get(Globals.ROLE_CONTRIBUTOR);
 			
-			// restrict access to contributor api
-			Policy.Type policy = new Policy.Deny().template().create(Data.map().put("parameters", Data.map().put("scope", "http")));
-			policy.name("Restrict contributor apis");
-			policy.addRelation("rule", new Rule.And().template().create()
-				.addRelation("rules", new Rule.MatchContext().template().create(Data.map().put("parameters", Data.map().put("property", "path").put("value", ContributorEndpoints.ROOT + "/#").put("wildcard", true))))
-				.addRelation("rules", new Rule.Not().template().create().addRelation("rule", new Rule.Role().template().create(Data.map().put("parameters", Data.map().put("role", manager.id())))))
-				.addRelation("rules", new Rule.Not().template().create().addRelation("rule", new Rule.Role().template().create(Data.map().put("parameters", Data.map().put("role", contributor.id()))))));
-			
-			// restrict access to manager api
-			Policy.Type policy2 = new Policy.Deny().template().create(Data.map().put("parameters", Data.map().put("scope", "http")));
-			policy2.name("Restrict manager apis");
-			policy2.addRelation("rule", new Rule.And().template().create()
-				.addRelation("rules", new Rule.MatchContext().template().create(Data.map().put("parameters", Data.map().put("property", "path").put("value", ManagerEndpoints.ROOT + "/#").put("wildcard", true))))
-				.addRelation("rules", new Rule.Not().template().create().addRelation("rule", new Rule.Role().template().create(Data.map().put("parameters", Data.map().put("role", manager.id()))))));
-			
-			// set MFA groups
+			// set MFA groups (the multifactor entities are created by the setup in the before RUN phase)
 			for( Multifactor.Type m : Registry.of(Multifactor.class) )
 				m.addRelation("roles", manager).addRelation("roles", contributor);
 			
