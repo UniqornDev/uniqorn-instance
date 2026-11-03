@@ -467,7 +467,8 @@ public class ManagerEndpoints
 				synchronized(_User.class)
 				{
 					User.Type user = Registry.of(User.class).get(data.asString("id"));
-					if( user == null || user.internal() ) throw new HttpException(404, "Unknown user");
+					// the superadmin is unknown to managers
+					if( user == null || user.internal() || user.hasRole(Role.SUPERADMIN) ) throw new HttpException(404, "Unknown user");
 					
 					if( !data.isEmpty("login") && (user.hasRole(uniqorn.internal.Globals.ROLE_MANAGER) || user.hasRole(uniqorn.internal.Globals.ROLE_CONTRIBUTOR)) )
 					{
@@ -521,7 +522,8 @@ public class ManagerEndpoints
 				synchronized(_User.class)
 				{
 					User.Type user = Registry.of(User.class).get(data.asString("id"));
-					if( user == null || user.internal() ) return Data.map().put("success", true);
+					// the superadmin is unknown to managers
+					if( user == null || user.internal() || user.hasRole(Role.SUPERADMIN) ) return Data.map().put("success", true);
 					
 					if( user.hasRole(uniqorn.internal.Globals.ROLE_MANAGER) && Registry.of(User.class).filter(u -> u.hasRole(uniqorn.internal.Globals.ROLE_MANAGER)).size() == 1 )
 						throw new HttpException(400, "Cannot remove the last manager");
@@ -744,7 +746,8 @@ public class ManagerEndpoints
 				synchronized(_User.class)
 				{
 					User.Type user = Registry.of(User.class).get(data.asString("id"));
-					if( user == null || user.internal() ) throw new HttpException(404, "Unknown user");
+					// the superadmin is unknown to managers
+					if( user == null || user.internal() || user.hasRole(Role.SUPERADMIN) ) throw new HttpException(404, "Unknown user");
 					if( !user.hasRole(uniqorn.internal.Globals.ROLE_CONTRIBUTOR) && 
 						!user.hasRole(uniqorn.internal.Globals.ROLE_MANAGER) &&
 						!user.hasRole(uniqorn.internal.Globals.ROLE_CONSUMER) ) throw new HttpException(404, "Unknown user");
