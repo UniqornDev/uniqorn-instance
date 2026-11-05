@@ -120,13 +120,17 @@ public class Main extends Plugin
 			.defaultValue("/upi"));
 		config.declare(Api.class, new Parameter("storage")
 			.summary("Local storage path")
-			.description("The path to the default local storage location, relative to the root storage.")
+			.description("The path to the default local storage location, relative to the root storage. "
+				+ "The path contains only ASCII letters, digits, spaces and the characters '/', '.', '-', '_' and ':', "
+				+ "uses forward slashes (also on Windows) and contains no '..' segment.")
 			.format(Parameter.Format.TEXT)
 			.rule(Parameter.Rule.PATH)
 			.defaultValue("storage"));
 		config.declare(Api.class, new Parameter("rootstorage")
 			.summary("Internal root storage path")
-			.description("The full path to the root local storage location.")
+			.description("The full path to the root local storage location. "
+				+ "The path contains only ASCII letters, digits, spaces and the characters '/', '.', '-', '_' and ':', "
+				+ "uses forward slashes (also on Windows) and contains no '..' segment.")
 			.format(Parameter.Format.TEXT)
 			.rule(Parameter.Rule.PATH)
 			.defaultValue("storage"));
