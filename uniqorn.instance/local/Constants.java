@@ -18,7 +18,7 @@ public class Constants
 	 * Plans that run on a dedicated (non-mutualized) host. These are the only plans on which code
 	 * restrictions may be lifted: unsafe code can only compromise its own tenant when there is no
 	 * co-located tenant to reach. On a mutualized host the restrictions always apply, regardless of
-	 * the {@code unsafe} config flag.
+	 * the {@code safecode} config setting.
 	 */
 	public static final Set<String> DEDICATED_PLANS = Set.of(PLAN_TEAM, PLAN_ENTERPRISE, PLAN_CUSTOM);
 

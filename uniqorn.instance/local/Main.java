@@ -162,8 +162,10 @@ public class Main extends Plugin
 			.defaultValue(false));
 		config.declare(Api.class, new Parameter("safecode")
 			.summary("Safe code execution")
-			.description("When true, code restrictions apply and published code is checked against a denylist of types "
-				+ "at compile time. When false, restrictions are lifted and published code may use any type.")
+			.description("When true, code restrictions apply and published code is checked at compile time: every "
+				+ "type it reaches must be in an allowed package or be an allowed type, and a list of denied members "
+				+ "refuses individual members of those types. When false, restrictions are lifted and published code "
+				+ "may use any type, but only on a dedicated plan: any other plan is always restricted.")
 			.format(Parameter.Format.BOOLEAN)
 			.rule(Parameter.Rule.BOOLEAN)
 			.defaultValue(true));
