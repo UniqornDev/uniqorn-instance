@@ -432,7 +432,8 @@ public class ContributorEndpoints
 					
 					String oldPath = GitSync.src + "/" + workspace.name();
 					String newPath = GitSync.src + "/" + data.asString("name");
-					Bare.rename(repo().store(), repo().root(), oldPath, newPath, user.name() + " <" + user.login() + ">", data.isEmpty("message") ? "Rename workspace" : data.asString("message"), null);
+					GitRepo.Type repo = repo();
+					Bare.rename(repo.store(), repo.root(), oldPath, newPath, user.name() + " <" + user.login() + ">", data.isEmpty("message") ? "Rename workspace" : data.asString("message"), null);
 					
 					workspace.name(data.asString("name"));
 					workspace.parameter("prefix", "/" + data.asString("name"));
@@ -478,7 +479,8 @@ public class ContributorEndpoints
 					Workspace.Type workspace = Registry.of(Workspace.class).get(data.asString("id"));
 					if( workspace == null ) throw new HttpException(404, "Unknown workspace");
 					
-					Bare.remove(repo().store(), repo().root(),GitSync.src + "/" + workspace.name(), user.name() + " <" + user.login() + ">", data.isEmpty("message") ? "Remove workspace" : data.asString("message"), null);
+					GitRepo.Type repo = repo();
+					Bare.remove(repo.store(), repo.root(),GitSync.src + "/" + workspace.name(), user.name() + " <" + user.login() + ">", data.isEmpty("message") ? "Remove workspace" : data.asString("message"), null);
 					
 					Registry.of(Workspace.class).remove(data.asString("id"));
 					return Data.map().put("success", true);
@@ -619,7 +621,8 @@ public class ContributorEndpoints
 					
 					
 					String path = GitSync.src + "/" + workspace.name() + "/endpoint_" + System.nanoTime() + ".java";
-					Bare.createFile(repo().store(), repo().root(),path, data.asString("code").getBytes(StandardCharsets.ISO_8859_1), user.name() + " <" + user.login() + ">", data.isEmpty("message") ? "Create endpoint" : data.asString("message"), null);
+					GitRepo.Type repo = repo();
+					Bare.createFile(repo.store(), repo.root(),path, data.asString("code").getBytes(StandardCharsets.ISO_8859_1), user.name() + " <" + user.login() + ">", data.isEmpty("message") ? "Create endpoint" : data.asString("message"), null);
 					
 					uniqorn.Endpoint.Type endpoint = Factory.of(uniqorn.Endpoint.class).get(uniqorn.Endpoint.class).create(Data.map().put("parameters", Data.map()
 						.put("enabled", true)
@@ -691,6 +694,9 @@ public class ContributorEndpoints
 				uniqorn.Endpoint.Type e = Registry.of(uniqorn.Endpoint.class).get(data.asString("id"));
 				if( e == null || !(e instanceof uniqorn.Endpoint.Type)) throw new HttpException(404, "Unknown endpoint");
 				
+				// looked up once, before any change, and only when a git operation may follow
+				GitRepo.Type repo = data.isEmpty("workspace") && data.isEmpty("code") ? null : repo();
+				
 				if( !data.isEmpty("workspace") )
 				{
 					Workspace.Type target = Registry.of(Workspace.class).get(data.asString("workspace"));
@@ -704,7 +710,7 @@ public class ContributorEndpoints
 						
 						String oldPath = e.valueOf("path").asString();
 						String newPath = GitSync.src + "/" + target.name() + "/" + Paths.get(oldPath).getFileName().toString();
-						Bare.rename(repo().store(), repo().root(), oldPath, newPath, user.name() + " <" + user.login() + ">", data.isEmpty("message") ? "Move endpoint" : data.asString("message"), null);
+						Bare.rename(repo.store(), repo.root(), oldPath, newPath, user.name() + " <" + user.login() + ">", data.isEmpty("message") ? "Move endpoint" : data.asString("message"), null);
 						e.parameter("path", newPath);
 					}
 				}
@@ -722,8 +728,7 @@ public class ContributorEndpoints
 				
 				if( !data.isEmpty("code") )
 				{
-					
-					Bare.createFile(repo().store(), repo().root(), e.valueOf("path").asString(), data.asString("code").getBytes(StandardCharsets.ISO_8859_1), user.name() + " <" + user.login() + ">", data.isEmpty("message") ? "Update endpoint" : data.asString("message"), null);
+					Bare.createFile(repo.store(), repo.root(), e.valueOf("path").asString(), data.asString("code").getBytes(StandardCharsets.ISO_8859_1), user.name() + " <" + user.login() + ">", data.isEmpty("message") ? "Update endpoint" : data.asString("message"), null);
 					e.updateHead();
 				}
 				
@@ -758,7 +763,8 @@ public class ContributorEndpoints
 					uniqorn.Endpoint.Type e = Registry.of(uniqorn.Endpoint.class).get(data.asString("id"));
 					if( e == null || !(e instanceof uniqorn.Endpoint.Type) ) throw new HttpException(404, "Unknown endpoint");
 					
-					Bare.remove(repo().store(), repo().root(), e.valueOf("path").asString(), user.name() + " <" + user.login() + ">", data.isEmpty("message") ? "Remove endpoint" : data.asString("message"), null);
+					GitRepo.Type repo = repo();
+					Bare.remove(repo.store(), repo.root(), e.valueOf("path").asString(), user.name() + " <" + user.login() + ">", data.isEmpty("message") ? "Remove endpoint" : data.asString("message"), null);
 					e.internal(false);
 					Registry.of(uniqorn.Endpoint.class).remove(e);
 					return Data.map().put("success", true);
@@ -824,9 +830,10 @@ public class ContributorEndpoints
 				
 				Data endpoint = Data.map().put("id", e.id()).put("enabled", e.valueOf("enabled").asBool());
 				
+				GitRepo.Type repo = repo();
 				endpoint.put("head", Data.map()
 					.put("id", e.valueOf("sha").asString())
-					.put("code", Bare.object(repo().store(), repo().root(),e.valueOf("sha").asString()).b)
+					.put("code", Bare.object(repo.store(), repo.root(),e.valueOf("sha").asString()).b)
 					);
 				
 				Api a = e.<uniqorn.Endpoint.Type>cast().api();
@@ -853,7 +860,7 @@ public class ContributorEndpoints
 				}
 				
 				Data versions = Data.list();
-				Bare.history(repo().store(), repo().root(), null, e.valueOf("path").asString()).forEach((h) ->
+				Bare.history(repo.store(), repo.root(), null, e.valueOf("path").asString()).forEach((h) ->
 				{
 					versions.add(Data.map()
 						.put("author", h.a)
@@ -899,7 +906,8 @@ public class ContributorEndpoints
 				if( e == null || !(e instanceof uniqorn.Endpoint.Type) ) throw new HttpException(404, "Unknown endpoint");
 				
 				Data versions = Data.list();
-				Bare.history(repo().store(), repo().root(), null, e.valueOf("path").asString()).forEach((h) ->
+				GitRepo.Type repo = repo();
+				Bare.history(repo.store(), repo.root(), null, e.valueOf("path").asString()).forEach((h) ->
 				{
 					versions.add(Data.map()
 						.put("author", h.a)
@@ -939,7 +947,8 @@ public class ContributorEndpoints
 				if( e == null || !(e instanceof uniqorn.Endpoint.Type) ) throw new HttpException(404, "Unknown endpoint");
 				
 				Quadruple<String, Long, String, String> version = null;
-				for( Quadruple<String, Long, String, String> h : Bare.history(repo().store(), repo().root(), null, e.valueOf("path").asString()) )
+				GitRepo.Type repo = repo();
+				for( Quadruple<String, Long, String, String> h : Bare.history(repo.store(), repo.root(), null, e.valueOf("path").asString()) )
 				{
 					if( h.d.equals(data.asString("id")) )
 					{
@@ -954,7 +963,7 @@ public class ContributorEndpoints
 					.put("date", version.b)
 					.put("message", version.c)
 					.put("id", version.d)
-					.put("code", Bare.object(repo().store(), repo().root(),version.d).b);
+					.put("code", Bare.object(repo.store(), repo.root(),version.d).b);
 			})
 			.url(ROOT + "/endpoint/{endpoint}/version/{id}")
 			.method("GET")
@@ -1865,8 +1874,10 @@ public class ContributorEndpoints
 				{
 					// the same rule as on push decides whether the file is accepted, and where
 					String asset = wwwAsset(data.asString("path"));
+					// looked up before the storage changes, so that a missing repository changes nothing
+					GitRepo.Type repo = repo();
 					s.put(asset, content);
-					Bare.createFile(repo().store(), repo().root(),
+					Bare.createFile(repo.store(), repo.root(),
 						GitSync.www + "/" + asset,
 						content, user.name() + " <" + user.login() + ">",
 						"Update " + asset, null);
@@ -1906,8 +1917,10 @@ public class ContributorEndpoints
 				{
 					// the same rule as on push decides which file is named
 					String asset = wwwAsset(data.asString("path"));
+					// looked up before the storage changes, so that a missing repository changes nothing
+					GitRepo.Type repo = repo();
 					s.remove(asset);
-					Bare.remove(repo().store(), repo().root(),
+					Bare.remove(repo.store(), repo.root(),
 						GitSync.www + "/" + asset,
 						user.name() + " <" + user.login() + ">",
 						"Remove " + asset, null);
