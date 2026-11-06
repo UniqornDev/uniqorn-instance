@@ -751,7 +751,9 @@ public class Main extends Plugin
 				synchronized(output)
 				{
 					// rotate logs
+					// no root storage: the boot already reported it, there is nothing to rotate
 					Storage.Type s = Registry.of(Storage.class).get(Constants.ROOT_STORAGE);
+					if( s == null ) return;
 					Collection<String> files = s.tree(Manager.of(Config.class).get(Api.class, "logs").asString() + "/");
 					for( String file : files )
 					{

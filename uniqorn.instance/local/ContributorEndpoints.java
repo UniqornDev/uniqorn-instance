@@ -52,7 +52,7 @@ public class ContributorEndpoints
 
 	private ContributorEndpoints() { /* no instances */ }
 
-	private static GitRepo.Type repo() { return Registry.of(GitRepo.class).get("uniqorn"); }
+	private static GitRepo.Type repo() { return Constants.gitRepo(); }
 	
 	/**
 	 * Returns the app storage path of a file of the www folder, following the same rule as a push.
