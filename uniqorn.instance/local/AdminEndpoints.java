@@ -188,7 +188,7 @@ public class AdminEndpoints
 			Registry.of(Scheduler.Cron.class).clear();
 			
 			// clear the root storage
-			Registry.of(Storage.class).get(Constants.ROOT_STORAGE).remove("");
+			Constants.rootStorage().remove("");
 			
 			return Data.map().put("success", true);
 		})

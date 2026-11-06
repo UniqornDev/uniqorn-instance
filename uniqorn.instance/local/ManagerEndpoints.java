@@ -1061,7 +1061,7 @@ public class ManagerEndpoints
 						String.format("%02d", time.getMonthValue()) + "-" + 
 						String.format("%02d", time.getDayOfMonth());
 					
-					Storage.Type s = Registry.of(Storage.class).get(Constants.ROOT_STORAGE);
+					Storage.Type s = Constants.rootStorage();
 					
 					Collection<String> files = s.tree(Manager.of(Config.class).get(Api.class, "logs").asString() + "/");
 					for( String file : files )
@@ -1125,7 +1125,7 @@ public class ManagerEndpoints
 					
 					if( from > to ) throw new HttpException(400, "Invalid date range");
 					
-					Storage.Type s = Registry.of(Storage.class).get(Constants.ROOT_STORAGE);
+					Storage.Type s = Constants.rootStorage();
 					
 					ByteArrayOutputStream file = new ByteArrayOutputStream();
 					try( ZipOutputStream zip = new ZipOutputStream(file) )
@@ -1200,9 +1200,9 @@ public class ManagerEndpoints
 				int depth = data.isEmpty("depth") ? 1 : data.asInt("depth");
 				if( depth < 0 ) throw new HttpException(400, "Invalid depth");
 
+				GitRepo.Type repo = Constants.gitRepo();
 				try
 				{
-					GitRepo.Type repo = Registry.of(GitRepo.class).get(Constants.GIT_REPO);
 					int removed = Operations.prune(repo.store(), repo.root(), depth);
 					return Data.map().put("success", true).put("removed", removed);
 				}
@@ -1223,9 +1223,9 @@ public class ManagerEndpoints
 			.<Rest.Type>cast()
 			.process(data ->
 			{
+				UniqornGitRepo.Type repo = Constants.gitRepo();
 				try
 				{
-					UniqornGitRepo.Type repo = Registry.of(GitRepo.class).get(Constants.GIT_REPO).<UniqornGitRepo.Type>cast();
 					Operations.reset(repo.store(), repo.root());
 					//repo.seed();
 
