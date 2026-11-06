@@ -122,17 +122,19 @@ public class Main extends Plugin
 			.summary("Local storage path")
 			.description("The path to the default local storage location, relative to the root storage. "
 				+ "The path contains only ASCII letters, digits, spaces and the characters '/', '.', '-', '_' and ':', "
-				+ "uses forward slashes (also on Windows) and contains no '..' segment.")
+				+ "uses forward slashes (also on Windows) and contains no '..' segment. It is required: an empty or blank path is refused.")
 			.format(Parameter.Format.TEXT)
-			.rule(Parameter.Rule.PATH)
+			.min(1)
+			.rule(Parameter.Rule.NOT_BLANK.and(Parameter.Rule.PATH))
 			.defaultValue("storage"));
 		config.declare(Api.class, new Parameter("rootstorage")
 			.summary("Internal root storage path")
 			.description("The full path to the root local storage location. "
 				+ "The path contains only ASCII letters, digits, spaces and the characters '/', '.', '-', '_' and ':', "
-				+ "uses forward slashes (also on Windows) and contains no '..' segment.")
+				+ "uses forward slashes (also on Windows) and contains no '..' segment. It is required: an empty or blank path is refused.")
 			.format(Parameter.Format.TEXT)
-			.rule(Parameter.Rule.PATH)
+			.min(1)
+			.rule(Parameter.Rule.NOT_BLANK.and(Parameter.Rule.PATH))
 			.defaultValue("storage"));
 		config.declare(Api.class, new Parameter("groups")
 			.summary("Maximum groups")
@@ -176,8 +178,10 @@ public class Main extends Plugin
 			.defaultValue("git"));
 		config.declare(Api.class, new Parameter("apps")
 			.summary("Apps root directory")
-			.description("Root path of the apps folder in the root storage.")
+			.description("Root path of the apps folder in the root storage. It is required: an empty or blank path is refused.")
 			.format(Parameter.Format.TEXT)
+			.min(1)
+			.rule(Parameter.Rule.NOT_BLANK)
 			.defaultValue("www"));
 		config.declare(Api.class, new Parameter("metrics")
 			.summary("Metrics directory")
@@ -242,21 +246,45 @@ public class Main extends Plugin
 		ContributorEndpoints.register();
 		ManagerEndpoints.register();
 
+		// Set up App Storage for static assets
+		GitSync.appStorage = Registry.of(Storage.class).get(Constants.APP_STORAGE);
+
 		// Create the Uniqorn git repository entity
 		Storage.Type gitStorage = Registry.of(Storage.class).get(Constants.ROOT_STORAGE);
 		String gitRoot = Manager.of(Config.class).get(Api.class, "git").asString();
-		if( !gitStorage.containsPath(gitRoot) )
+		if( gitStorage == null )
+			Manager.of(Logger.class).severe(Api.class, "The root storage could not be created: check the rootstorage setting. The git repository and the apps are not available.");
+		else
 		{
-			Operations.init(gitStorage, gitRoot);
-			Manager.of(Logger.class).warning(Git.class, "Initialized bare Git repository");
+			if( !gitStorage.containsPath(gitRoot) )
+			{
+				Operations.init(gitStorage, gitRoot);
+				Manager.of(Logger.class).warning(Git.class, "Initialized bare Git repository");
+			}
+			Factory.of(GitRepo.class).get(UniqornGitRepo.class).create(Data.map()
+				.put("id", Constants.GIT_REPO)
+				.put("parameters", Data.map().put("root", gitRoot)))
+				.name("uniqorn")
+				.internal(true)
+				.snapshotMode(SnapshotMode.NONE)
+				.addRelation("storage", gitStorage);
+			// Initial sync of apps files from git to disk
+			try
+			{
+				for( String path : aeonics.git.Bare.list(gitStorage, gitRoot, null) )
+				{
+					// the same rule as on push decides which files are extracted, and where
+					String asset = GitSync.assetPath(path);
+					if( asset != null )
+					{
+						byte[] content = aeonics.git.Bare.file(gitStorage, gitRoot, path);
+						if( content != null && GitSync.appStorage != null )
+							GitSync.appStorage.put(asset, content);
+					}
+				}
+			} catch (Exception e) { Manager.of(Logger.class).warning(Api.class, "Could not extract initial apps files: " + e.getMessage()); }
 		}
-		Factory.of(GitRepo.class).get(UniqornGitRepo.class).create(Data.map()
-			.put("id", Constants.GIT_REPO)
-			.put("parameters", Data.map().put("root", gitRoot)))
-			.name("uniqorn")
-			.internal(true)
-			.snapshotMode(SnapshotMode.NONE)
-			.addRelation("storage", gitStorage);
+
 		// Repository starts empty so any history can be pushed to it
 		//Registry.of(GitRepo.class).get(Constants.GIT_REPO).<UniqornGitRepo.Type>cast().seed();
 
@@ -266,25 +294,6 @@ public class Main extends Plugin
 			.name("uniqorn")
 			.internal(true)
 			.snapshotMode(SnapshotMode.NONE);
-
-		// Set up App Storage for static assets
-		GitSync.appStorage = Registry.of(Storage.class).get(Constants.APP_STORAGE);
-
-		// Initial sync of apps files from git to disk
-		try
-		{
-			for( String path : aeonics.git.Bare.list(gitStorage, gitRoot, null) )
-			{
-				// the same rule as on push decides which files are extracted, and where
-				String asset = GitSync.assetPath(path);
-				if( asset != null )
-				{
-					byte[] content = aeonics.git.Bare.file(gitStorage, gitRoot, path);
-					if( content != null && GitSync.appStorage != null )
-						GitSync.appStorage.put(asset, content);
-				}
-			}
-		} catch (Exception e) { Manager.of(Logger.class).warning(Api.class, "Could not extract initial apps files: " + e.getMessage()); }
 
 		// every 1h
 		Manager.of(Scheduler.class).every(Task.of("Uniqorn Maintenance Ticker", (now) -> 
