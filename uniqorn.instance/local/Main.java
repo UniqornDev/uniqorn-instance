@@ -778,6 +778,9 @@ public class Main extends Plugin
 			}
 			catch(Exception e)
 			{
+				// deliberately not through the Logger: a failed rotation may mean the logs themselves are broken,
+				// so the alert goes to another channel (stderr)
+				System.err.println("Uniqorn log rotation failed: " + e);
 				e.printStackTrace();
 			}
 		}), 1, ChronoUnit.DAYS, ZonedDateTime.now().truncatedTo(ChronoUnit.DAYS));
