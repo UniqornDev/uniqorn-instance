@@ -421,7 +421,10 @@ class StoragePage extends Page
 			Node.pre(Node.code({className: 'language-java'}, 'new Api("/api/download", "GET")'
 				+ '\n\t.process(data -&gt; {\n\t\t'
 				+ 'Storage.Type store = Api.storage("my_content"); // get our storage\n\t\t'
-				+ 'return store.get("/path/to/file"); // fetch a file\n\t});')),
+				+ 'byte[] file = store.get("/path/to/file"); // fetch a file\n\t\t'
+				+ '// a file is sent with its own mime type (a plain value is sent as JSON)\n\t\t'
+				+ 'return JSON.object().put("isHttpResponse", true)\n\t\t\t'
+				+ '.put("mime", "application/octet-stream").put("body", file);\n\t});')),
 			Node.p(Node.a({href: "https://uniqorn.dev/doc#howto-storage", target: "_blank"}, Translator.get('code.doc'))),
 			Node.p(Node.a({href: "https://uniqorn.dev/javadoc#storage", target: "_blank"}, Translator.get('code.javadoc')))
 		]);
