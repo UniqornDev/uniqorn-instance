@@ -63,7 +63,7 @@ public class ContributorEndpoints
 	private static String wwwAsset(String path)
 	{
 		String asset = path == null ? null : GitSync.assetPath(GitSync.www + "/" + path);
-		if( asset == null ) throw new HttpException(400, "Invalid file path: directory entries, control characters, backslashes and empty, '.' or '..' segments are not allowed");
+		if( asset == null ) throw new HttpException(400, "Invalid file path: directory entries, control or format characters, backslashes and empty, '.' or '..' segments are not allowed");
 		return asset;
 	}
 
