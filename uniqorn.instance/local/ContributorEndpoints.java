@@ -630,7 +630,6 @@ public class ContributorEndpoints
 						.put("sha", "0")
 						))
 						.name("Git endpoint " + path)
-						.internal(true)
 						.<uniqorn.Endpoint.Type>cast();
 					
 					workspace.addRelation("endpoints", endpoint);
@@ -765,7 +764,6 @@ public class ContributorEndpoints
 					
 					GitRepo.Type repo = repo();
 					Bare.remove(repo.store(), repo.root(), e.valueOf("path").asString(), user.name() + " <" + user.login() + ">", data.isEmpty("message") ? "Remove endpoint" : data.asString("message"), null);
-					e.internal(false);
 					Registry.of(uniqorn.Endpoint.class).remove(e);
 					return Data.map().put("success", true);
 				}
