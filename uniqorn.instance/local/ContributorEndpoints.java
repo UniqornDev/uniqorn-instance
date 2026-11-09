@@ -370,7 +370,7 @@ public class ContributorEndpoints
 				
 				synchronized(Workspace.class)
 				{
-					if( !GitSync.isWorkspaceName(data.asString("name")) )
+					if( !Workspace.isName(data.asString("name")) )
 						throw new HttpException(400, "Invalid workspace name. Only alphanumeric and '-_.' is allowed, except '.' and '..'");
 					
 					if( Registry.of(Workspace.class).size() >= Manager.of(Config.class).get(Api.class, "workspaces").asInt() )
@@ -419,7 +419,7 @@ public class ContributorEndpoints
 			.<Rest.Type>cast()
 			.process((data, user) ->
 			{
-				if( !GitSync.isWorkspaceName(data.asString("name")) )
+				if( !Workspace.isName(data.asString("name")) )
 					throw new HttpException(400, "Invalid workspace name. Only alphanumeric and '-_.' is allowed, except '.' and '..'");
 				
 				synchronized(Workspace.class)
