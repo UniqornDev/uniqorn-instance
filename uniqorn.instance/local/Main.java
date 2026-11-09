@@ -500,7 +500,12 @@ public class Main extends Plugin
 	 * and every {@code getClass()}, {@code java.lang.System} carries both {@code currentTimeMillis}
 	 * and {@code load}, and {@code java.lang.invoke} is named by every lambda. An entry without a
 	 * member denies a type outright, and denies its nested types with it since those are spelled with
-	 * a dollar sign rather than a dot.
+	 * a dollar sign rather than a dot, but never another type whose name only starts the same way
+	 * ({@code java.lang.Runtime} does not deny {@code java.lang.RuntimeException}). An entry naming a
+	 * member denies every member whose name starts with it ({@code java.lang.System.getProp} denies
+	 * {@code getProperty} and {@code getProperties}). See {@link #isDenied(String)}. A type carrying a
+	 * capability is listed in its own right even when its name starts like another entry
+	 * ({@code java.lang.ProcessBuilder} next to {@code java.lang.Process}): a new one must be added here.
 	 */
 	private static final String[] DENIED_MEMBERS = {
 		// reflection: the entry points that turn a Class token into a live member
@@ -521,18 +526,39 @@ public class Main extends Plugin
 		// native, process and runtime control
 		"java.lang.System.load", "java.lang.System.exit", "java.lang.System.getenv",
 		"java.lang.System.getProp", "java.lang.System.set",
-		"java.lang.Runtime", "java.lang.Process",
+		"java.lang.Runtime", "java.lang.Process", "java.lang.ProcessBuilder", "java.lang.ProcessHandle",
 		// class loading and module introspection
-		"java.lang.ClassLoader", "java.lang.Module",
+		"java.lang.ClassLoader", "java.lang.Module", "java.lang.ModuleLayer",
 		"java.lang.SecurityManager", "java.lang.StackWalker",
 		"java.lang.Throwable.getStackTrace", "java.lang.StackTraceElement",
 		"java.util.ServiceLoader", "java.util.ResourceBundle",
 		// threads
-		"java.lang.Thread", "java.lang.ScopedValue", "java.util.Timer",
+		"java.lang.Thread", "java.lang.ThreadGroup", "java.lang.ScopedValue", "java.util.Timer",
 		// framework internals and the entities carrying file, network and thread capability
 		"aeonics.entity.Registry", "aeonics.entity.Entity", "aeonics.entity.Step",
 		"aeonics.entity.Storage$File", "aeonics.entity.Storage$Memory", "aeonics.entity.Storage$Database"
 	};
+
+	/**
+	 * Tells whether a type or a member is refused by {@link #DENIED_MEMBERS}. An entry whose last segment
+	 * starts with an upper case letter names a type: it matches that type, its nested types and their
+	 * members. Any other entry names a member: it matches by prefix.
+	 * @param name a type or a member ({@code package.Class.member}) in dot form
+	 * @return whether it is refused
+	 */
+	private static boolean isDenied(String name)
+	{
+		for( String denied : DENIED_MEMBERS )
+		{
+			if( !name.startsWith(denied) ) continue;
+			if( name.length() == denied.length() ) return true;
+			String last = denied.substring(denied.lastIndexOf('.') + 1);
+			if( last.isEmpty() || !Character.isUpperCase(last.charAt(0)) ) return true;
+			char next = name.charAt(denied.length());
+			if( next == '.' || next == '$' ) return true;
+		}
+		return false;
+	}
 
 	/**
 	 * Tells whether safe code may reach the given type.
@@ -567,8 +593,9 @@ public class Main extends Plugin
 
 				// an interface leaves no trace among the invoked members: it has no constructor to chain
 				// to, and a call to an inherited default method is compiled against the implementing class
+				// the implemented interfaces follow the same rule as the invoked members
 				for( String type : references.interfaces() )
-					if( !isAllowed(type, references.module()) )
+					if( !isAllowed(type, references.module()) || isDenied(type) )
 						refused.append(refused.length() > 0 ? ", " : "").append(type);
 
 				for( String member : references.invoked() )
@@ -579,12 +606,8 @@ public class Main extends Plugin
 						refused.append(refused.length() > 0 ? ", " : "").append(type);
 						continue;
 					}
-					for( String denied : DENIED_MEMBERS )
-						if( member.startsWith(denied) )
-						{
-							refused.append(refused.length() > 0 ? ", " : "").append(member);
-							break;
-						}
+					if( isDenied(member) )
+						refused.append(refused.length() > 0 ? ", " : "").append(member);
 				}
 
 				if( refused.length() > 0 )
