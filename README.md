@@ -31,8 +31,10 @@ public class Hello implements Supplier<Api> {
 Save it, push it. The runtime compiles the source, hot-swaps it, and the next
 request hits the new version.
 
-The same definition is also an MCP tool. The `summary` and `parameter` strings
-describe it for AI agents and for humans, security applies globally.
+The same definition is also an MCP tool, named after the method and the full
+path of the endpoint (`GET /upi/hello/world`), the path an external call and
+`Api.chain` use. The `summary` and `parameter` strings describe it for AI
+agents and for humans, security applies globally.
 Nothing else to write.
 
 <img src="screenshot-1.png" alt="Uniqorn panel capture" />
