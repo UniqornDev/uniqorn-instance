@@ -350,7 +350,8 @@ public class Main extends Plugin
 	}
 
 	/**
-	 * Creates the default deny policies on the first boot, each with its rule.
+	 * Creates the default policies on the first boot, each with its rule: the deny policies of the
+	 * contributor and manager apis, and the allow policy of the git repository.
 	 * The listeners start in the RUN phase: the policies must exist before, so that no request
 	 * reaches the contributor or manager apis while they are missing.
 	 */
@@ -381,6 +382,13 @@ public class Main extends Plugin
 				.put("parameters", Data.map().put("scope", "http"))
 				.put("relationships", Data.map().put("rule", Data.list().add(Data.map().put("id", managerRule.id())))))
 			.name("Restrict manager apis");
+		
+		// the instance serves one git repository: every authenticated git caller may read and push it
+		Rule.Type gitRule = new Rule.MatchAll().template().create();
+		new Policy.Allow().template().create(Data.map()
+				.put("parameters", Data.map().put("scope", "git"))
+				.put("relationships", Data.map().put("rule", Data.list().add(Data.map().put("id", gitRule.id())))))
+			.name("Allow the git repository");
 	}
 	
 	private void setDefaultsIfNeeded()
