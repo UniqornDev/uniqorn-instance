@@ -60,6 +60,7 @@ public class Main extends Plugin
 		Lifecycle.on(Phase.LOAD, this::onLoad);
 		Lifecycle.on(Phase.CONFIG, this::onConfig);
 		Lifecycle.before(Phase.RUN, this::createDefaultPolicies);
+		Lifecycle.before(Phase.RUN, this::createGitPolicy);
 		Lifecycle.on(Phase.RUN, this::onRun);
 		Lifecycle.after(Phase.RUN, this::setupMetrics);
 		Lifecycle.after(Phase.RUN, this::setupLogs);
@@ -350,8 +351,7 @@ public class Main extends Plugin
 	}
 
 	/**
-	 * Creates the default policies on the first boot, each with its rule: the deny policies of the
-	 * contributor and manager apis, and the allow policy of the git repository.
+	 * Creates the default deny policies on the first boot, each with its rule.
 	 * The listeners start in the RUN phase: the policies must exist before, so that no request
 	 * reaches the contributor or manager apis while they are missing.
 	 */
@@ -382,13 +382,22 @@ public class Main extends Plugin
 				.put("parameters", Data.map().put("scope", "http"))
 				.put("relationships", Data.map().put("rule", Data.list().add(Data.map().put("id", managerRule.id())))))
 			.name("Restrict manager apis");
-		
-		// the instance serves one git repository: every authenticated git caller may read and push it
-		Rule.Type gitRule = new Rule.MatchAll().template().create();
+	}
+	
+	/**
+	 * Creates the git access policy on every boot, internal and never snapshotted, like the other built-in entities:
+	 * the instance serves one git repository, and every authenticated git caller may read and push it.
+	 * It must exist before the RUN phase starts the listeners, otherwise every git request is refused.
+	 */
+	private void createGitPolicy()
+	{
+		Rule.Type rule = new Rule.MatchAll().template().create(Data.map().put("id", Constants.GIT_RULE))
+			.name("Any git caller").internal(true).snapshotMode(SnapshotMode.NONE);
 		new Policy.Allow().template().create(Data.map()
+				.put("id", Constants.GIT_POLICY)
 				.put("parameters", Data.map().put("scope", "git"))
-				.put("relationships", Data.map().put("rule", Data.list().add(Data.map().put("id", gitRule.id())))))
-			.name("Allow the git repository");
+				.put("relationships", Data.map().put("rule", Data.list().add(Data.map().put("id", rule.id())))))
+			.name("Allow the git repository").internal(true).snapshotMode(SnapshotMode.NONE);
 	}
 	
 	private void setDefaultsIfNeeded()

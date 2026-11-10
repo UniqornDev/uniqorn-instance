@@ -39,6 +39,8 @@ public class Constants
 	public static final String GIT_REPO = "22200000-2700000000000000";
 	public static final String MCP = "22200000-2800000000000000";
 	public static final String APP_STORAGE = "22200000-2900000000000000";
+	public static final String GIT_POLICY = "22200000-2a00000000000000";
+	public static final String GIT_RULE = "22200000-2b00000000000000";
 
 	/**
 	 * Returns the root storage. It is created at boot from the rootstorage setting: when that failed,
