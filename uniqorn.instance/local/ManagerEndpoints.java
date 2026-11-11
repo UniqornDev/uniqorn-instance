@@ -1226,8 +1226,7 @@ public class ManagerEndpoints
 				UniqornGitRepo.Type repo = Constants.gitRepo();
 				try
 				{
-					Operations.reset(repo.store(), repo.root());
-					//repo.seed();
+					Operations.reset(repo.store(), repo.root(), repo.branch());
 
 					Registry.of(uniqorn.Endpoint.class).clear();
 					Registry.of(Workspace.class).clear();

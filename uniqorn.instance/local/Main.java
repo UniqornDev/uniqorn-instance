@@ -257,18 +257,19 @@ public class Main extends Plugin
 			Manager.of(Logger.class).severe(Api.class, "The root storage could not be created: check the rootstorage setting. The git repository and the apps are not available.");
 		else
 		{
-			if( !gitStorage.containsPath(gitRoot) )
-			{
-				Operations.init(gitStorage, gitRoot);
-				Manager.of(Logger.class).warning(Git.class, "Initialized bare Git repository");
-			}
-			Factory.of(GitRepo.class).get(UniqornGitRepo.class).create(Data.map()
+			GitRepo.Type repo = Factory.of(GitRepo.class).get(UniqornGitRepo.class).create(Data.map()
 				.put("id", Constants.GIT_REPO)
 				.put("parameters", Data.map().put("root", gitRoot)))
 				.name("uniqorn")
 				.internal(true)
 				.snapshotMode(SnapshotMode.NONE)
-				.addRelation("storage", gitStorage);
+				.addRelation("storage", gitStorage)
+				.cast();
+			if( !gitStorage.containsPath(gitRoot) )
+			{
+				Operations.init(gitStorage, gitRoot, repo.branch());
+				Manager.of(Logger.class).warning(Git.class, "Initialized bare Git repository");
+			}
 			// Initial sync of apps files from git to disk
 			try
 			{
@@ -285,9 +286,6 @@ public class Main extends Plugin
 				}
 			} catch (Exception e) { Manager.of(Logger.class).warning(Api.class, "Could not extract initial apps files: " + e.getMessage()); }
 		}
-
-		// Repository starts empty so any history can be pushed to it
-		//Registry.of(GitRepo.class).get(Constants.GIT_REPO).<UniqornGitRepo.Type>cast().seed();
 
 		// Create the Uniqorn MCP provider entity
 		Factory.of(Mcp.class).get(UniqornMcp.class).create(Data.map()
