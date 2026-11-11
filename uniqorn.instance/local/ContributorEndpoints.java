@@ -1334,7 +1334,7 @@ public class ContributorEndpoints
 			if( ep == null ) throw new HttpException(503, "Login broker unavailable");
 			try { return ep.<aeonics.http.Endpoint.Rest.Type>cast().process(params, user, null); }
 			catch(HttpException e) { throw e; }
-			catch(Exception e) { throw new HttpException(500, e.getMessage()); }
+			catch(Exception e) { throw new HttpException(500, e); }
 		}
 
 		private static final Endpoint.Rest.Type appList = new Endpoint.Rest() { }
