@@ -205,6 +205,11 @@ public class Main extends Plugin
 	{
 		new uniqorn.Router().template().create().<uniqorn.Router.Type>cast().prefix(Manager.of(Config.class).get(Api.class, "prefix").asString());
 		Manager.of(Config.class).watch(Api.class, "rate", (name, data) -> { uniqorn.Router.limit = data.asLong(); });
+		
+		// the environment parameters restored from the snapshot are not declared yet: declare them again so they stay in the next snapshot
+		for( String key : Manager.of(Config.class).all(Api.class).keySet() )
+			if( key.startsWith("env.") )
+				ContributorEndpoints.declareEnv(key, Manager.of(Config.class).definition(Api.class, key).description());
 
 		Factory.of(Role.class).get(Role.class).create(Data.map().put("id", Globals.ROLE_MANAGER))
 			.name("Uniqorn Manager").internal(true).snapshotMode(SnapshotMode.NONE);
