@@ -51,6 +51,20 @@ public class ContributorEndpoints
 	static final String ROOT = "/api/contributor";
 
 	private ContributorEndpoints() { /* no instances */ }
+	
+	/**
+	 * Declares an environment parameter, so that its value is written to snapshots and survives a restart.
+	 * @param key the config name, with its env. prefix
+	 * @param description the description given by the user
+	 */
+	static void declareEnv(String key, String description)
+	{
+		Manager.of(Config.class).declare(Api.class, new Parameter(key)
+			.summary("Environment parameter")
+			.description(description)
+			.format(Parameter.Format.TEXT)
+			.optional(true));
+	}
 
 	private static GitRepo.Type repo() { return Constants.gitRepo(); }
 	
@@ -1034,9 +1048,10 @@ public class ContributorEndpoints
 							throw new HttpException(429, "Too many env parameters");
 					}
 					
-					Manager.of(Config.class).set(Api.class, "env." + data.asString("name"), data.get("value"));
-					if( !data.isEmpty("description") )
-						Manager.of(Config.class).definition(Api.class, "env." + data.asString("name")).description(data.asString("description"));
+					String key = "env." + data.asString("name");
+					Parameter existing = Manager.of(Config.class).definition(Api.class, key);
+					declareEnv(key, !data.isEmpty("description") ? data.asString("description") : existing != null ? existing.description() : "");
+					Manager.of(Config.class).set(Api.class, key, data.get("value"));
 					return Data.map().put("success", true);
 				}
 			})
