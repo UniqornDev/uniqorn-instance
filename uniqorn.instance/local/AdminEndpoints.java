@@ -192,20 +192,13 @@ public class AdminEndpoints
 			Storage.Type root = Constants.rootStorage();
 			Snapshot snapshots = Manager.of(Snapshot.class);
 			
-			// the last step of the shutdown: the snapshots are removed by name, wherever the snapshot store is, then
-			// the root storage, even when the snapshots could not be listed
+			// the last step of the shutdown: the whole snapshot store, wherever it is, then the whole root storage,
+			// even when the snapshot store could not be cleared
 			Lifecycle.after(Lifecycle.Phase.SHUTDOWN, () ->
 			{
-				try
-				{
-					for( String name : snapshots.list() )
-					{
-						try { snapshots.remove(name); }
-						catch(Exception e) { Manager.of(Logger.class).warning(uniqorn.Api.class, "Snapshot {} not removed by the clear: {}", name, e.getMessage()); }
-					}
-				}
-				catch(Exception e) { Manager.of(Logger.class).warning(uniqorn.Api.class, "Snapshots not listed by the clear: {}", e.getMessage()); }
-				root.remove("");
+				try { snapshots.clear(); }
+				catch(Exception e) { Manager.of(Logger.class).warning(uniqorn.Api.class, "Snapshot store not cleared by the clear: {}", e.getMessage()); }
+				root.clear();
 			});
 			
 			// the reboot drops the user data held in memory
