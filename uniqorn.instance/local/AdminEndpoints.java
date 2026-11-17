@@ -23,7 +23,6 @@ import aeonics.http.Endpoint.Rest;
 import aeonics.manager.Config;
 import aeonics.manager.Executor;
 import aeonics.manager.Manager;
-import aeonics.manager.Scheduler;
 import aeonics.manager.Security;
 import aeonics.manager.Snapshot;
 import aeonics.template.Factory;
@@ -169,7 +168,8 @@ public class AdminEndpoints
 	private static final Endpoint.Rest.Type destroy = new Endpoint.Rest() { }
 		.template()
 		.summary("Clear instance")
-		.description("Completely clear this instance and all local data.")
+		.description("Clears all the user data of this instance: the whole root storage is removed. "
+			+ "Platform tasks are not user data and keep running.")
 		.add(new Parameter("mfa")
 			.summary("Multifactor")
 			.description("The multifactor check")
@@ -183,9 +183,6 @@ public class AdminEndpoints
 			String auth = request.content().get("headers").asString("authorization");
 			if( !auth.startsWith("Bearer ") ) throw new HttpException(401, "Unauthorized");
 			checkCredentials(auth.substring(7), data.asString("mfa"));
-			
-			// prevent snapshots
-			Registry.of(Scheduler.Cron.class).clear();
 			
 			// clear the root storage
 			Constants.rootStorage().remove("");
