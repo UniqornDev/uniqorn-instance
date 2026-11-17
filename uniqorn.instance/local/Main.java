@@ -73,6 +73,26 @@ public class Main extends Plugin
 	
 		Config config = Manager.of(Config.class);
 		
+		// the environment parameters are declared at run time with the description given by the user: they are kept
+		// in the snapshot of this plugin, so that every restore declares them again with their description
+		Snapshot.onSnapshot((data) ->
+		{
+			Data env = Data.map();
+			Config c = Manager.of(Config.class);
+			for( String key : c.all(Api.class).keySet() )
+			{
+				// a value that was never declared is not in the snapshot either
+				Parameter definition = key.startsWith("env.") ? c.definition(Api.class, key) : null;
+				if( definition != null && definition.snapshotable() ) env.put(key, definition.description());
+			}
+			data.put("env", env);
+		});
+		Snapshot.onRestore((data) ->
+		{
+			if( data == null || !data.isMap("env") ) return;
+			data.get("env").entrySet().forEach((entry) -> ContributorEndpoints.declareEnv(entry.getKey(), entry.getValue().asString()));
+		});
+		
 		config.declare(Api.class, new Parameter("uid")
 			.summary("Instance id")
 			.description("The internal instance id.")
@@ -205,11 +225,6 @@ public class Main extends Plugin
 	{
 		new uniqorn.Router().template().create().<uniqorn.Router.Type>cast().prefix(Manager.of(Config.class).get(Api.class, "prefix").asString());
 		Manager.of(Config.class).watch(Api.class, "rate", (name, data) -> { uniqorn.Router.limit = data.asLong(); });
-		
-		// the environment parameters restored from the snapshot are not declared yet: declare them again so they stay in the next snapshot
-		for( String key : Manager.of(Config.class).all(Api.class).keySet() )
-			if( key.startsWith("env.") )
-				ContributorEndpoints.declareEnv(key, Manager.of(Config.class).definition(Api.class, key).description());
 
 		Factory.of(Role.class).get(Role.class).create(Data.map().put("id", Globals.ROLE_MANAGER))
 			.name("Uniqorn Manager").internal(true).snapshotMode(SnapshotMode.NONE);
