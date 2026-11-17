@@ -20,9 +20,13 @@ import aeonics.entity.security.User;
 import aeonics.http.HttpException;
 import aeonics.http.Endpoint;
 import aeonics.http.Endpoint.Rest;
+import aeonics.Boot;
 import aeonics.manager.Config;
 import aeonics.manager.Executor;
+import aeonics.manager.Lifecycle;
+import aeonics.manager.Logger;
 import aeonics.manager.Manager;
+import aeonics.manager.Scheduler;
 import aeonics.manager.Security;
 import aeonics.manager.Snapshot;
 import aeonics.template.Factory;
@@ -168,8 +172,8 @@ public class AdminEndpoints
 	private static final Endpoint.Rest.Type destroy = new Endpoint.Rest() { }
 		.template()
 		.summary("Clear instance")
-		.description("Clears all the user data of this instance: the whole root storage is removed. "
-			+ "Platform tasks are not user data and keep running.")
+		.description("Removes all the user data of this instance, its storage and its snapshots, then restarts it empty. "
+			+ "This is a quick sweep: a full clear is a redeployment.")
 		.add(new Parameter("mfa")
 			.summary("Multifactor")
 			.description("The multifactor check")
@@ -184,8 +188,28 @@ public class AdminEndpoints
 			if( !auth.startsWith("Bearer ") ) throw new HttpException(401, "Unauthorized");
 			checkCredentials(auth.substring(7), data.asString("mfa"));
 			
-			// clear the root storage
-			Constants.rootStorage().remove("");
+			// fails at once when the root storage is not available, before anything is scheduled
+			Storage.Type root = Constants.rootStorage();
+			Snapshot snapshots = Manager.of(Snapshot.class);
+			
+			// the last step of the shutdown: the snapshots are removed by name, wherever the snapshot store is, then
+			// the root storage, even when the snapshots could not be listed
+			Lifecycle.after(Lifecycle.Phase.SHUTDOWN, () ->
+			{
+				try
+				{
+					for( String name : snapshots.list() )
+					{
+						try { snapshots.remove(name); }
+						catch(Exception e) { Manager.of(Logger.class).warning(uniqorn.Api.class, "Snapshot {} not removed by the clear: {}", name, e.getMessage()); }
+					}
+				}
+				catch(Exception e) { Manager.of(Logger.class).warning(uniqorn.Api.class, "Snapshots not listed by the clear: {}", e.getMessage()); }
+				root.remove("");
+			});
+			
+			// the reboot drops the user data held in memory
+			Manager.of(Scheduler.class).in((time) -> { Boot.MAIN.interrupt(); }, 100);
 			
 			return Data.map().put("success", true);
 		})
