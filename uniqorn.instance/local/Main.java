@@ -90,6 +90,10 @@ public class Main extends Plugin
 		Snapshot.onRestore((data) ->
 		{
 			if( data == null || !data.isMap("env") ) return;
+			// the environment parameters become the ones of the snapshot: the others are removed
+			Config c = Manager.of(Config.class);
+			for( String key : c.all(Api.class).keySet() )
+				if( key.startsWith("env.") && !data.get("env").containsKey(key) ) c.remove(Api.class, key);
 			data.get("env").entrySet().forEach((entry) -> ContributorEndpoints.declareEnv(entry.getKey(), entry.getValue().asString()));
 		});
 		
