@@ -810,16 +810,13 @@ public class ManagerEndpoints
 					if( user == null || user.internal() || !user.hasRole(uniqorn.internal.Globals.ROLE_CONSUMER) ) throw new HttpException(404, "Unknown user");
 					
 					Data attributes = user.valueOf("attributes");
-					if( !attributes.isMap() )
-					{
-						attributes = Data.map();
-						user.parameter("attributes", attributes);
-					}
+					if( !attributes.isMap() ) attributes = Data.map();
 					
 					if( data.isEmpty("value") )
 						attributes.remove(data.asString("tag"));
 					else
 						attributes.put(data.asString("tag"), data.get("value"));
+					user.parameter("attributes", attributes);
 					
 					return Data.map().put("success", true);
 				}
@@ -862,16 +859,10 @@ public class ManagerEndpoints
 						if( entry.getValue().asString().length() > 512 ) throw new HttpException(400, "Tag value too long");
 					}
 
-					Data attributes = user.valueOf("attributes");
-					if( !attributes.isMap() )
-					{
-						attributes = Data.map();
-						user.parameter("attributes", attributes);
-					}
-
-					attributes.clear();
+					Data attributes = Data.map();
 					for( Map.Entry<String, Data> entry : tags.entrySet() )
 						attributes.put(entry.getKey(), entry.getValue().asString());
+					user.parameter("attributes", attributes);
 					
 					return Data.map().put("success", true);
 				}
