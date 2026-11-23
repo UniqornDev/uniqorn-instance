@@ -48,7 +48,7 @@ public class AdminEndpoints
 		if( provider == null ) throw new HttpException(500, "Security provider unavailable");
 		
 		// throttled like a login, success is only recorded once both factors passed
-		String login = Manager.of(Config.class).get(Security.class, "defaultadmin").asString();
+		String login = Manager.of(Config.class).get(Security.class, "defaultadmin").asString().strip();
 		User.Type admin = Registry.of(User.class).get(login);
 		if( admin != null && Manager.of(Security.class).isLocked(admin.id()) ) throw new HttpException(429, "Too many attempts");
 
@@ -111,7 +111,7 @@ public class AdminEndpoints
 				throw new HttpException(429, "Maximum number of users reached");
 
 			// the login is the name of the user, unique in any letter case
-			if( Registry.of(User.class).get(data.asString("login")) != null )
+			if( Registry.of(User.class).get(data.asString("login").strip()) != null )
 				throw new HttpException(400, "Duplicate user");
 
 			Provider.Type provider = Registry.of(Provider.class).get(p -> p.type().equals(StringUtils.toLowerCase(Provider.Local.class)));
