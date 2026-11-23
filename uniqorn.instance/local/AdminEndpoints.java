@@ -80,13 +80,7 @@ public class AdminEndpoints
 		.template()
 		.summary("Create account")
 		.description("This endpoint can be used to create a manager account.")
-		.add(new Parameter("login")
-			.summary("Login")
-			.description("The user login name")
-			.format(Parameter.Format.TEXT)
-			.optional(false)
-			.min(3)
-			.max(50))
+		.add(ManagerEndpoints.loginParameter(false))
 		.add(new Parameter("name")
 			.summary("Display name")
 			.description("The user display name")
@@ -110,9 +104,8 @@ public class AdminEndpoints
 			if( Registry.of(User.class).filter(u -> u.hasRole(uniqorn.internal.Globals.ROLE_MANAGER) && !u.hasRole(Role.SUPERADMIN)).size() >= Manager.of(Config.class).get(uniqorn.Api.class, "users").asInt() )
 				throw new HttpException(429, "Maximum number of users reached");
 
-			// the login is the name of the user, unique in any letter case
-			if( Registry.of(User.class).get(data.asString("login").strip()) != null )
-				throw new HttpException(400, "Duplicate user");
+			// the login is the name of the user, trimmed then checked against its parameter limits, unique in any letter case
+			data.put("login", ManagerEndpoints.checkLogin(data.asString("login"), null));
 
 			Provider.Type provider = Registry.of(Provider.class).get(p -> p.type().equals(StringUtils.toLowerCase(Provider.Local.class)));
 			
