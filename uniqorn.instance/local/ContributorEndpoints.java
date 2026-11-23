@@ -152,7 +152,7 @@ public class ContributorEndpoints
 
 				// verify current password, throttled like a login so a stolen token cannot brute force it
 				if( Manager.of(Security.class).isLocked(user.id()) ) throw new HttpException(429, "Too many attempts");
-				User.Type check = provider.authenticate(Data.map().put("username", user.login()).put("password", data.asString("current_password")));
+				User.Type check = provider.authenticate(Data.map().put("username", user.name()).put("password", data.asString("current_password")));
 				if( check == null || !check.id().equals(user.id()) )
 				{
 					Manager.of(Security.class).recordFailedAuthentication(user.id());
@@ -162,7 +162,7 @@ public class ContributorEndpoints
 
 				// leave and rejoin
 				provider.leave(user);
-				provider.join(Data.map().put("password", data.asString("password")).put("username", user.login()), user);
+				provider.join(Data.map().put("password", data.asString("password")).put("username", user.name()), user);
 				
 				// invalidate all tokens
 				Manager.of(Security.class).clearTokens(user);
@@ -447,7 +447,7 @@ public class ContributorEndpoints
 					String oldPath = GitSync.src + "/" + workspace.name();
 					String newPath = GitSync.src + "/" + data.asString("name");
 					GitRepo.Type repo = repo();
-					Bare.rename(repo.store(), repo.root(), oldPath, newPath, user.name() + " <" + user.login() + ">", data.isEmpty("message") ? "Rename workspace" : data.asString("message"), null);
+					Bare.rename(repo.store(), repo.root(), oldPath, newPath, user.displayName() + " <" + user.name() + ">", data.isEmpty("message") ? "Rename workspace" : data.asString("message"), null);
 					
 					workspace.name(data.asString("name"));
 					workspace.parameter("prefix", "/" + data.asString("name"));
@@ -494,7 +494,7 @@ public class ContributorEndpoints
 					if( workspace == null ) throw new HttpException(404, "Unknown workspace");
 					
 					GitRepo.Type repo = repo();
-					Bare.remove(repo.store(), repo.root(),GitSync.src + "/" + workspace.name(), user.name() + " <" + user.login() + ">", data.isEmpty("message") ? "Remove workspace" : data.asString("message"), null);
+					Bare.remove(repo.store(), repo.root(),GitSync.src + "/" + workspace.name(), user.displayName() + " <" + user.name() + ">", data.isEmpty("message") ? "Remove workspace" : data.asString("message"), null);
 					
 					Registry.of(Workspace.class).remove(data.asString("id"));
 					return Data.map().put("success", true);
@@ -636,7 +636,7 @@ public class ContributorEndpoints
 					
 					String path = GitSync.src + "/" + workspace.name() + "/endpoint_" + System.nanoTime() + ".java";
 					GitRepo.Type repo = repo();
-					Bare.createFile(repo.store(), repo.root(),path, data.asString("code").getBytes(StandardCharsets.ISO_8859_1), user.name() + " <" + user.login() + ">", data.isEmpty("message") ? "Create endpoint" : data.asString("message"), null);
+					Bare.createFile(repo.store(), repo.root(),path, data.asString("code").getBytes(StandardCharsets.ISO_8859_1), user.displayName() + " <" + user.name() + ">", data.isEmpty("message") ? "Create endpoint" : data.asString("message"), null);
 					
 					uniqorn.Endpoint.Type endpoint = Factory.of(uniqorn.Endpoint.class).get(uniqorn.Endpoint.class).create(Data.map().put("parameters", Data.map()
 						.put("enabled", true)
@@ -723,7 +723,7 @@ public class ContributorEndpoints
 						
 						String oldPath = e.valueOf("path").asString();
 						String newPath = GitSync.src + "/" + target.name() + "/" + Paths.get(oldPath).getFileName().toString();
-						Bare.rename(repo.store(), repo.root(), oldPath, newPath, user.name() + " <" + user.login() + ">", data.isEmpty("message") ? "Move endpoint" : data.asString("message"), null);
+						Bare.rename(repo.store(), repo.root(), oldPath, newPath, user.displayName() + " <" + user.name() + ">", data.isEmpty("message") ? "Move endpoint" : data.asString("message"), null);
 						e.parameter("path", newPath);
 					}
 				}
@@ -741,7 +741,7 @@ public class ContributorEndpoints
 				
 				if( !data.isEmpty("code") )
 				{
-					Bare.createFile(repo.store(), repo.root(), e.valueOf("path").asString(), data.asString("code").getBytes(StandardCharsets.ISO_8859_1), user.name() + " <" + user.login() + ">", data.isEmpty("message") ? "Update endpoint" : data.asString("message"), null);
+					Bare.createFile(repo.store(), repo.root(), e.valueOf("path").asString(), data.asString("code").getBytes(StandardCharsets.ISO_8859_1), user.displayName() + " <" + user.name() + ">", data.isEmpty("message") ? "Update endpoint" : data.asString("message"), null);
 					e.updateHead();
 				}
 				
@@ -777,7 +777,7 @@ public class ContributorEndpoints
 					if( e == null || !(e instanceof uniqorn.Endpoint.Type) ) throw new HttpException(404, "Unknown endpoint");
 					
 					GitRepo.Type repo = repo();
-					Bare.remove(repo.store(), repo.root(), e.valueOf("path").asString(), user.name() + " <" + user.login() + ">", data.isEmpty("message") ? "Remove endpoint" : data.asString("message"), null);
+					Bare.remove(repo.store(), repo.root(), e.valueOf("path").asString(), user.displayName() + " <" + user.name() + ">", data.isEmpty("message") ? "Remove endpoint" : data.asString("message"), null);
 					Registry.of(uniqorn.Endpoint.class).remove(e);
 					return Data.map().put("success", true);
 				}
@@ -1132,7 +1132,7 @@ public class ContributorEndpoints
 				Data list = Data.list();
 				for( User.Type u : Registry.of(User.class) )
 					if( u.hasRole(Globals.ROLE_CONSUMER) && u.hasRole(role) )
-						list.add(Data.map().put("name", u.name()).put("id", u.id()));
+						list.add(Data.map().put("name", u.displayName()).put("id", u.id()));
 				return Data.map().put("name", role.name()).put("users", list);
 			})
 			.url(ROOT + "/role/{id}")
@@ -1188,7 +1188,7 @@ public class ContributorEndpoints
 				Data list = Data.list();
 				for( User.Type u : Registry.of(User.class) )
 					if( u.hasRole(Globals.ROLE_CONSUMER) && u.isMemberOf(group) )
-						list.add(Data.map().put("name", u.name()).put("id", u.id()));
+						list.add(Data.map().put("name", u.displayName()).put("id", u.id()));
 				return Data.map().put("name", group.name()).put("users", list);
 			})
 			.url(ROOT + "/group/{id}")
@@ -1232,8 +1232,8 @@ public class ContributorEndpoints
 					if( u.hasRole(Role.SUPERADMIN) ) continue;
 					Data current = Data.map()
 						.put("id", u.id())
-						.put("name", u.name())
-						.put("login", u.login())
+						.put("name", u.displayName())
+						.put("login", u.name())
 						.put("type", 
 							u.hasRole(Globals.ROLE_CONSUMER) ? "consumer" :
 							u.hasRole(Globals.ROLE_CONTRIBUTOR) ? "contributor" : 
@@ -1306,8 +1306,8 @@ public class ContributorEndpoints
 					
 					return Data.map()
 						.put("id", user.id())
-						.put("name", user.name())
-						.put("login", user.login())
+						.put("name", user.displayName())
+						.put("login", user.name())
 						.put("type", 
 							user.hasRole(Globals.ROLE_CONSUMER) ? "consumer" :
 							user.hasRole(Globals.ROLE_CONTRIBUTOR) ? "contributor" : 
@@ -1892,7 +1892,7 @@ public class ContributorEndpoints
 					s.put(asset, content);
 					Bare.createFile(repo.store(), repo.root(),
 						GitSync.www + "/" + asset,
-						content, user.name() + " <" + user.login() + ">",
+						content, user.displayName() + " <" + user.name() + ">",
 						"Update " + asset, null);
 				}
 				else
@@ -1935,7 +1935,7 @@ public class ContributorEndpoints
 					s.remove(asset);
 					Bare.remove(repo.store(), repo.root(),
 						GitSync.www + "/" + asset,
-						user.name() + " <" + user.login() + ">",
+						user.displayName() + " <" + user.name() + ">",
 						"Remove " + asset, null);
 				}
 				else

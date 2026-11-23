@@ -345,7 +345,7 @@ public class Main extends Plugin
 		setStaticAssetsRouting();
 		AdminEndpoints.register();
 		
-		User.Type admin = Registry.of(User.class).get((u) -> u.login().equals(Manager.of(Config.class).get(Security.class, "defaultadmin").asString()));
+		User.Type admin = Registry.of(User.class).get(Manager.of(Config.class).get(Security.class, "defaultadmin").asString());
 		if( admin != null && !admin.hasRole(Globals.ROLE_MANAGER) )
 			admin.addRelation("roles", Globals.ROLE_MANAGER);
 	}
