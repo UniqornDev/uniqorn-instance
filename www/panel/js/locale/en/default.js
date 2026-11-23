@@ -25,6 +25,7 @@ export default {
 	'login.login': "Login",
 	'login.error.fetch': "The required information could not be fetched at this time. Please try again or contact the Uniqorn team.",
 	'login.error.auth': "Authentication failed. Please try again.",
+	'login.error.exists': "An account already uses this login. Please sign in with the method that account uses.",
 	'login.remember': "Remember me",
 	
 	'fetch.error': "Communication with the server failed.",

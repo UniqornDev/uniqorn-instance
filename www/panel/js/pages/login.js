@@ -77,10 +77,11 @@ class LoginPage extends Page
 	rule_0()
 	{
 		// returning from the RP: an error or a one-time PKCE code lands here on /panel
-		if( urlValue('error') )
+		var error = urlValue('error');
+		if( error )
 		{
 			this.cleanUrl();
-			this.rule_error();
+			this.rule_error(error);
 			return;
 		}
 
@@ -131,7 +132,7 @@ class LoginPage extends Page
 		});
 	}
 
-	rule_error()
+	rule_error(error)
 	{
 		var self = this;
 		var div = document.getElementById('login_panel');
@@ -139,7 +140,8 @@ class LoginPage extends Page
 		while(div.firstChild) div.firstChild.remove();
 
 		div.append(
-			Node.p({className: 'error'}, Translator.get('login.error.auth')),
+			// an account already holds the login of this sign-in: its owner must link the provider from that account
+			Node.p({className: 'error'}, Translator.get(error === 'account_exists' ? 'login.error.exists' : 'login.error.auth')),
 			Node.button({className: 'raised', click: function(e)
 			{
 				e.stopImmediatePropagation();
