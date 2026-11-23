@@ -113,7 +113,7 @@ public class ManagerEndpoints
 						throw new HttpException(403, "You may not lift code restrictions under current plan");
 
 					Manager.of(Config.class).set(Api.class, "safecode", value);
-					Manager.of(Logger.class).severe(Api.class, "Code restrictions {} by {}", value ? "ENABLED (safe)" : "DISABLED (unsafe)", user.login());
+					Manager.of(Logger.class).severe(Api.class, "Code restrictions {} by {}", value ? "ENABLED (safe)" : "DISABLED (unsafe)", user.name());
 					Manager.of(Snapshot.class).create("auto").await();
 
 					if( value )
@@ -355,6 +355,31 @@ public class ManagerEndpoints
 	{
 		private static void register() { }
 		
+		/**
+		 * Checks that a login is not the name of another user. The login is the name of the user, unique in any
+		 * letter case.
+		 * @param login the login
+		 * @param user the user that takes it, or null for a new user
+		 * @throws HttpException 400 if another user has it
+		 */
+		private static void checkLogin(String login, User.Type user)
+		{
+			User.Type holder = Registry.of(User.class).get(login);
+			if( holder != null && holder != user ) throw new HttpException(400, "Duplicate user login");
+		}
+		
+		/**
+		 * Updates the name and the display name of a user through its template, which refuses a name another user has.
+		 * @param user the user
+		 * @param data the name and parameters to change
+		 * @throws HttpException 400 if the change is refused
+		 */
+		private static void update(User.Type user, Data data)
+		{
+			try { Factory.of(User.class).get(User.class).update(data, user); }
+			catch(IllegalArgumentException e) { throw new HttpException(400, e.getMessage()); }
+		}
+		
 		private static final Endpoint.Rest.Type userCreate = new Endpoint.Rest() { }
 			.template()
 			.summary("Create user")
@@ -390,16 +415,9 @@ public class ManagerEndpoints
 						if( Registry.of(User.class).filter(u -> u.hasRole(uniqorn.internal.Globals.ROLE_CONSUMER)).size() >= Manager.of(Config.class).get(Api.class, "consumers").asInt() )
 							throw new HttpException(429, "Maximum number of consumer users reached");
 						
+						// consumer have random login if not defined explicitly
 						if( data.isEmpty("login") )
-						{
-							// consumer have random login if not defined explicitly
 							data.put("login", Manager.of(Security.class).randomHash());
-						}
-						else
-						{
-							if( Registry.of(User.class).get(u -> u.name().equals(data.asString("login")) || u.login().equals(data.asString("login"))) != null )
-								throw new HttpException(400, "Duplicate user");
-						}
 					}
 					else
 					{
@@ -410,12 +428,16 @@ public class ManagerEndpoints
 							throw new HttpException(429, "Maximum number of users reached");
 					}
 					
-					if( Registry.of(User.class).get(u -> u.name().equals(data.asString("login")) || u.login().equals(data.asString("login"))) != null )
-						throw new HttpException(400, "Duplicate user");
+					checkLogin(data.asString("login"), null);
 					
-					User.Type user = Factory.of(User.class).get(User.class).create()
-						.name(data.asString("name"))
-						.parameter("login", data.asString("login"));
+					User.Type user;
+					try
+					{
+						user = Factory.of(User.class).get(User.class).create(Data.map()
+							.put("name", data.asString("login"))
+							.put("parameters", Data.map().put("display_name", data.isEmpty("name") ? null : data.asString("name"))));
+					}
+					catch(IllegalArgumentException e) { throw new HttpException(400, e.getMessage()); }
 					
 					if( data.asString("type").equals("consumer") )
 						user.addRelation("roles", Registry.of(Role.class).get(uniqorn.internal.Globals.ROLE_CONSUMER)).addRelation("groups", Group.USERS);
@@ -473,10 +495,8 @@ public class ManagerEndpoints
 					
 					if( !data.isEmpty("login") && (user.hasRole(uniqorn.internal.Globals.ROLE_MANAGER) || user.hasRole(uniqorn.internal.Globals.ROLE_CONTRIBUTOR)) )
 					{
-						if( Registry.of(User.class).get(data.asString("login")) != null &&  Registry.of(User.class).get(data.asString("login")) != user )
-							throw new HttpException(400, "Duplicate user login");
-						
-						user.parameter("login", data.asString("login"));
+						checkLogin(data.asString("login"), user);
+						update(user, Data.map().put("name", data.asString("login")));
 					}
 					
 					if( !data.isEmpty("type") && (user.hasRole(uniqorn.internal.Globals.ROLE_MANAGER) || user.hasRole(uniqorn.internal.Globals.ROLE_CONTRIBUTOR)) )
@@ -497,7 +517,7 @@ public class ManagerEndpoints
 					}
 					
 					if( !data.isEmpty("name") )
-						user.name(data.asString("name"));
+						update(user, Data.map().put("parameters", Data.map().put("display_name", data.asString("name"))));
 					
 					return Data.map().put("success", true);
 				}
@@ -670,7 +690,7 @@ public class ManagerEndpoints
 					User.Type user = Registry.of(User.class).get(data.asString("id"));
 					if( user == null || user.internal() || !user.hasRole(uniqorn.internal.Globals.ROLE_CONSUMER) ) throw new HttpException(404, "Unknown user");
 					
-					user.parameter("login", Manager.of(Security.class).randomHash());
+					update(user, Data.map().put("name", Manager.of(Security.class).randomHash()));
 					
 					// find the local provider
 					Provider.Type provider = Registry.of(Provider.class).get(p -> p.type().equals(StringUtils.toLowerCase(Provider.Local.class)));
@@ -710,19 +730,17 @@ public class ManagerEndpoints
 					User.Type user = Registry.of(User.class).get(data.asString("id"));
 					if( user == null || user.internal() || !user.hasRole(uniqorn.internal.Globals.ROLE_CONSUMER) ) throw new HttpException(404, "Unknown user");
 					
-					if( Registry.of(User.class).get(u -> u != user && (u.name().equals(data.asString("login")) || u.login().equals(data.asString("login")))) != null )
-						throw new HttpException(400, "Duplicate login");
-					
-					user.parameter("login", data.get("login"));
+					checkLogin(data.asString("login"), user);
+					update(user, Data.map().put("name", data.asString("login")));
 					
 					// find the local provider
 					Provider.Type provider = Registry.of(Provider.class).get(p -> p.type().equals(StringUtils.toLowerCase(Provider.Local.class)));
 					if( provider == null ) throw new HttpException(500, "Security provider unavailable");
 					
-					if( provider.supports(user.login()) ) throw new HttpException(400, "User is already enabled");
+					if( provider.supports(user.name()) ) throw new HttpException(400, "User is already enabled");
 					
 					String password = Manager.of(Security.class).randomHash();
-					provider.join(Data.map().put("password", password).put("username", user.login()), user);
+					provider.join(Data.map().put("password", password).put("username", user.name()), user);
 					
 					return Data.map().put("password", password);
 				}
@@ -761,7 +779,7 @@ public class ManagerEndpoints
 					// leave and rejoin
 					provider.leave(user);
 					String password = Manager.of(Security.class).randomHash();
-					provider.join(Data.map().put("password", password).put("username", user.login()), user);
+					provider.join(Data.map().put("password", password).put("username", user.name()), user);
 					
 					// invalidate all tokens
 					Manager.of(Security.class).clearTokens(user);
@@ -929,7 +947,7 @@ public class ManagerEndpoints
 					throw new HttpException(429, "Not available in current plan");
 				
 				Metrics.clear(data.asLong("until"));
-				Manager.of(Logger.class).info(Api.class, "Metrics cleared by " + user.login());
+				Manager.of(Logger.class).info(Api.class, "Metrics cleared by " + user.name());
 
 				return Data.map().put("success", true);
 			})
@@ -1068,7 +1086,7 @@ public class ManagerEndpoints
 								s.remove(Manager.of(Config.class).get(Api.class, "logs").asString() + "/" + file);
 						}
 					}
-					Manager.of(Logger.class).info(Api.class, "Logs cleared by " + user.login());
+					Manager.of(Logger.class).info(Api.class, "Logs cleared by " + user.name());
 					
 					return Data.map().put("success", true);
 				}

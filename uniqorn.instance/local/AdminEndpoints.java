@@ -49,7 +49,7 @@ public class AdminEndpoints
 		
 		// throttled like a login, success is only recorded once both factors passed
 		String login = Manager.of(Config.class).get(Security.class, "defaultadmin").asString();
-		User.Type admin = Registry.of(User.class).get(x -> login.equals(x.login()));
+		User.Type admin = Registry.of(User.class).get(login);
 		if( admin != null && Manager.of(Security.class).isLocked(admin.id()) ) throw new HttpException(429, "Too many attempts");
 
 		User.Type u = provider.authenticate(Data.map().put("username", login).put("password", password));
@@ -110,21 +110,25 @@ public class AdminEndpoints
 			if( Registry.of(User.class).filter(u -> u.hasRole(uniqorn.internal.Globals.ROLE_MANAGER) && !u.hasRole(Role.SUPERADMIN)).size() >= Manager.of(Config.class).get(uniqorn.Api.class, "users").asInt() )
 				throw new HttpException(429, "Maximum number of users reached");
 
-			if( Registry.of(User.class).get(u -> u.name().equals(data.asString("login")) || u.login().equals(data.asString("login"))) != null )
+			// the login is the name of the user, unique in any letter case
+			if( Registry.of(User.class).get(data.asString("login")) != null )
 				throw new HttpException(400, "Duplicate user");
 
 			Provider.Type provider = Registry.of(Provider.class).get(p -> p.type().equals(StringUtils.toLowerCase(Provider.Local.class)));
 			
-			User.Type manager = Factory.of(User.class).get(User.class).create()
-				.name(data.asString("name"))
-				.parameter("login", data.asString("login"))
-				.addRelation("roles", Registry.of(Role.class).get(uniqorn.internal.Globals.ROLE_MANAGER))
-				.addRelation("groups", Group.USERS)
-				.cast()
-				;
+			User.Type manager;
+			try
+			{
+				manager = Factory.of(User.class).get(User.class).create(Data.map()
+					.put("name", data.asString("login"))
+					.put("parameters", Data.map().put("display_name", data.asString("name"))));
+			}
+			catch(IllegalArgumentException e) { throw new HttpException(400, e.getMessage()); }
+			manager.addRelation("roles", Registry.of(Role.class).get(uniqorn.internal.Globals.ROLE_MANAGER))
+				.addRelation("groups", Group.USERS);
 			
 			String password = Manager.of(Security.class).randomHash();
-			provider.join(Data.map().put("password", password).put("username", manager.login()), manager);
+			provider.join(Data.map().put("password", password).put("username", manager.name()), manager);
 			
 			// do a snapshot now
 			Manager.of(Snapshot.class).create("auto");
