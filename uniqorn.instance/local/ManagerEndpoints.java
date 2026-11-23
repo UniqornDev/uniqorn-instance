@@ -351,22 +351,47 @@ public class ManagerEndpoints
 	//
 	// ========================================
 	
+	/**
+	 * The login parameter of the user endpoints: the login is the name of the user, trimmed before its limits are checked
+	 * @param optional whether the login may be left out
+	 * @return the parameter
+	 */
+	static Parameter loginParameter(boolean optional)
+	{
+		return new Parameter("login")
+			.summary("Login")
+			.description("The user login name, trimmed")
+			.format(Parameter.Format.TEXT)
+			.optional(optional)
+			.min(3)
+			.max(50);
+	}
+	
+	/**
+	 * The login rule a trimmed login is checked against
+	 */
+	private static final Parameter LOGIN = loginParameter(false);
+	
+	/**
+	 * Trims a login and checks it: the limits of the login parameter apply to the trimmed login, and it must not
+	 * be the name of another user. The login is the name of the user, unique in any letter case.
+	 * @param login the login
+	 * @param user the user that takes it, or null for a new user
+	 * @return the trimmed login
+	 * @throws HttpException 400 if the trimmed login is invalid or another user has it
+	 */
+	static String checkLogin(String login, User.Type user)
+	{
+		login = login.strip();
+		if( !LOGIN.validate(Data.of(login)) ) throw new HttpException(400, "Invalid user login");
+		User.Type holder = Registry.of(User.class).get(login);
+		if( holder != null && holder != user ) throw new HttpException(400, "Duplicate user login");
+		return login;
+	}
+	
 	private static class _User
 	{
 		private static void register() { }
-		
-		/**
-		 * Checks that a login is not the name of another user. The login is the name of the user, unique in any
-		 * letter case.
-		 * @param login the login
-		 * @param user the user that takes it, or null for a new user
-		 * @throws HttpException 400 if another user has it
-		 */
-		private static void checkLogin(String login, User.Type user)
-		{
-			User.Type holder = login == null ? null : Registry.of(User.class).get(login.strip());
-			if( holder != null && holder != user ) throw new HttpException(400, "Duplicate user login");
-		}
 		
 		/**
 		 * Updates the name and the display name of a user through its template, which refuses a name another user has.
@@ -384,13 +409,7 @@ public class ManagerEndpoints
 			.template()
 			.summary("Create user")
 			.description("This endpoint creates a security user")
-			.add(new Parameter("login")
-				.summary("Login")
-				.description("The user login name")
-				.format(Parameter.Format.TEXT)
-				.optional(true)
-				.min(3)
-				.max(50))
+			.add(loginParameter(true))
 			.add(new Parameter("name")
 				.summary("Display name")
 				.description("The user display name")
@@ -410,6 +429,10 @@ public class ManagerEndpoints
 			{
 				synchronized(_User.class)
 				{
+					// a login that is sent is trimmed and checked, a generated one is not
+					if( !data.isEmpty("login") )
+						data.put("login", checkLogin(data.asString("login"), null));
+					
 					if( data.asString("type").equals("consumer") )
 					{
 						if( Registry.of(User.class).filter(u -> u.hasRole(uniqorn.internal.Globals.ROLE_CONSUMER)).size() >= Manager.of(Config.class).get(Api.class, "consumers").asInt() )
@@ -427,8 +450,6 @@ public class ManagerEndpoints
 						if( Registry.of(User.class).filter(u -> !u.hasRole(Role.SUPERADMIN) && (u.hasRole(uniqorn.internal.Globals.ROLE_MANAGER) || u.hasRole(uniqorn.internal.Globals.ROLE_CONTRIBUTOR))).size() >= Manager.of(Config.class).get(Api.class, "users").asInt() )
 							throw new HttpException(429, "Maximum number of users reached");
 					}
-					
-					checkLogin(data.asString("login"), null);
 					
 					User.Type user;
 					try
@@ -463,13 +484,7 @@ public class ManagerEndpoints
 				.format(Parameter.Format.TEXT)
 				.rule(Parameter.Rule.ID)
 				.optional(false))
-			.add(new Parameter("login")
-				.summary("Login")
-				.description("The user login name")
-				.format(Parameter.Format.TEXT)
-				.optional(true)
-				.min(3)
-				.max(50))
+			.add(loginParameter(true))
 			.add(new Parameter("name")
 				.summary("Display name")
 				.description("The user display name")
@@ -495,8 +510,7 @@ public class ManagerEndpoints
 					
 					if( !data.isEmpty("login") && (user.hasRole(uniqorn.internal.Globals.ROLE_MANAGER) || user.hasRole(uniqorn.internal.Globals.ROLE_CONTRIBUTOR)) )
 					{
-						checkLogin(data.asString("login"), user);
-						update(user, Data.map().put("name", data.asString("login")));
+						update(user, Data.map().put("name", checkLogin(data.asString("login"), user)));
 					}
 					
 					if( !data.isEmpty("type") && (user.hasRole(uniqorn.internal.Globals.ROLE_MANAGER) || user.hasRole(uniqorn.internal.Globals.ROLE_CONTRIBUTOR)) )
@@ -714,13 +728,7 @@ public class ManagerEndpoints
 				.format(Parameter.Format.TEXT)
 				.rule(Parameter.Rule.ID)
 				.optional(false))
-			.add(new Parameter("login")
-				.summary("Login")
-				.description("The user login name")
-				.format(Parameter.Format.TEXT)
-				.optional(false)
-				.min(3)
-				.max(50))
+			.add(loginParameter(false))
 			.create()
 			.<Rest.Type>cast()
 			.process(data ->
@@ -730,8 +738,7 @@ public class ManagerEndpoints
 					User.Type user = Registry.of(User.class).get(data.asString("id"));
 					if( user == null || user.internal() || !user.hasRole(uniqorn.internal.Globals.ROLE_CONSUMER) ) throw new HttpException(404, "Unknown user");
 					
-					checkLogin(data.asString("login"), user);
-					update(user, Data.map().put("name", data.asString("login")));
+					update(user, Data.map().put("name", checkLogin(data.asString("login"), user)));
 					
 					// find the local provider
 					Provider.Type provider = Registry.of(Provider.class).get(p -> p.type().equals(StringUtils.toLowerCase(Provider.Local.class)));
