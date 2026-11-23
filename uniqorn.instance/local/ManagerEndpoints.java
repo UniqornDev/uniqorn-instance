@@ -364,7 +364,7 @@ public class ManagerEndpoints
 		 */
 		private static void checkLogin(String login, User.Type user)
 		{
-			User.Type holder = Registry.of(User.class).get(login);
+			User.Type holder = login == null ? null : Registry.of(User.class).get(login.strip());
 			if( holder != null && holder != user ) throw new HttpException(400, "Duplicate user login");
 		}
 		
