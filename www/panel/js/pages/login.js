@@ -1,33 +1,10 @@
 import { Page, Node, Notify, Modal, Ajax, Translator } from 'core';
 import { css, safeHtml, config, locale, urlValue } from 'core';
+import { CLIENT_ID, startLogin } from '../signin.js';
 css('login');
 await locale('default');
 
 const URL_TO_CHECK = "/api/contributor/check";
-
-// the app is registered as a public client of the RP; redirect_uri is looked up server-side from this client_id
-const CLIENT_ID = "f8f9c518ce8bf1eda6a38c4ee4ebf123528b9fd7a1a1ca6243b602e40e4b90af";
-
-function base64url(buffer)
-{
-	const bytes = new Uint8Array(buffer);
-	let str = '';
-	for( let i = 0; i < bytes.length; i++ ) str += String.fromCharCode(bytes[i]);
-	return btoa(str).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-
-function randomToken()
-{
-	const bytes = new Uint8Array(32);
-	crypto.getRandomValues(bytes);
-	return base64url(bytes.buffer);
-}
-
-async function challengeOf(verifier)
-{
-	const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
-	return base64url(digest);
-}
 
 /* ======================
  * Rules for login:
@@ -35,7 +12,9 @@ async function challengeOf(verifier)
  * 0) check the return signals on /panel
  *     0.1) if an error is present, show the error
  *     0.2) if a PKCE code is present, verify state, exchange it at /oidc/token for a token, store it, go to 3
- *     0.3) else go to 1
+ *     0.3) if that code returns from linking a provider on the profile page, exchange it at /oidc/token with
+ *          the current token: nothing new is issued, the current token stays in use, go to 3 on the profile page
+ *     0.4) else go to 1
  *
  * 1) check if there is a token in localStorage or sessionStorage
  *     1.1) if yes, go to 3
@@ -80,8 +59,12 @@ class LoginPage extends Page
 		var error = urlValue('error');
 		if( error )
 		{
-			this.cleanUrl();
-			this.rule_error(error);
+			var linking = sessionStorage.getItem('pkce_link') === 'true';
+			sessionStorage.removeItem('pkce_verifier');
+			sessionStorage.removeItem('pkce_state');
+			sessionStorage.removeItem('pkce_link');
+			this.cleanUrl(linking ? '#me' : null);
+			this.rule_error(error, linking);
 			return;
 		}
 
@@ -95,9 +78,9 @@ class LoginPage extends Page
 		this.rule_1();
 	}
 
-	cleanUrl()
+	cleanUrl(hash)
 	{
-		try { history.replaceState(null, document.title, location.pathname + location.hash); } catch(e) { /* ignore */ }
+		try { history.replaceState(null, document.title, location.pathname + (hash || location.hash)); } catch(e) { /* ignore */ }
 	}
 
 	rule_pkce(code)
@@ -110,13 +93,22 @@ class LoginPage extends Page
 		var verifier = sessionStorage.getItem('pkce_verifier');
 		var expected = sessionStorage.getItem('pkce_state');
 		var returned = urlValue('state');
+		var linking = sessionStorage.getItem('pkce_link') === 'true';
 		sessionStorage.removeItem('pkce_verifier');
 		sessionStorage.removeItem('pkce_state');
-		this.cleanUrl();
+		sessionStorage.removeItem('pkce_link');
+		// a link started from the profile page comes back to it
+		this.cleanUrl(linking ? '#me' : null);
 
 		if( !verifier || !returned || returned !== expected )
 		{
-			this.rule_error();
+			this.rule_error(null, linking);
+			return;
+		}
+
+		if( linking )
+		{
+			this.rule_link(code, verifier);
 			return;
 		}
 
@@ -128,11 +120,39 @@ class LoginPage extends Page
 			self.rule_3(token);
 		}, (error) =>
 		{
-			self.rule_error();
+			self.rule_error(null, false);
 		});
 	}
 
-	rule_error(error)
+	rule_link(code, verifier)
+	{
+		var self = this;
+
+		// a link is completed by the session that started it: the exchange carries the current token and issues none
+		var token = localStorage.getItem('utoken') || sessionStorage.getItem('utoken');
+		if( !token )
+		{
+			this.rule_error(null, true);
+			return;
+		}
+
+		Ajax.authorization = 'Bearer ' + token;
+		Ajax.post("/oidc/token", {data: {client_id: CLIENT_ID, code: code, code_verifier: verifier}}).then((result) =>
+		{
+			if( !result.response || !result.response.linked )
+			{
+				self.rule_error(null, true);
+				return;
+			}
+			self.linked = true;
+			self.rule_3(token);
+		}, (error) =>
+		{
+			self.rule_error(error.response && error.response.error === 'already_linked' ? 'already_linked' : null, true);
+		});
+	}
+
+	rule_error(error, linking)
 	{
 		var self = this;
 		var div = document.getElementById('login_panel');
@@ -141,32 +161,27 @@ class LoginPage extends Page
 
 		div.append(
 			// an account already holds the login of this sign-in: its owner must link the provider from that account
-			Node.p({className: 'error'}, Translator.get(error === 'account_exists' ? 'login.error.exists' : 'login.error.auth')),
-			Node.button({className: 'raised', click: function(e)
-			{
-				e.stopImmediatePropagation();
-				e.preventDefault();
-				self.rule_2_display();
-			}}, Translator.get('login.login'))
+			// an external identity already bound to another account cannot be linked to this one
+			Node.p({className: 'error'}, Translator.get(
+				linking ? (error === 'already_linked' ? 'login.error.linked' : 'login.link.error') :
+				error === 'account_exists' ? 'login.error.exists' :
+				'login.error.auth')),
+			// a failed link leaves the current session untouched: go back to the profile page with it
+			linking ?
+				Node.button({className: 'raised', click: function(e)
+				{
+					e.stopImmediatePropagation();
+					e.preventDefault();
+					self.cleanUrl('#me');
+					self.rule_1();
+				}}, Translator.get('login.link.back')) :
+				Node.button({className: 'raised', click: function(e)
+				{
+					e.stopImmediatePropagation();
+					e.preventDefault();
+					self.rule_2_display();
+				}}, Translator.get('login.login'))
 		);
-	}
-
-	async startLogin(loginRedirect, remember)
-	{
-		sessionStorage.setItem('remember', remember ? 'true' : 'false');
-
-		var verifier = randomToken();
-		var state = randomToken();
-		sessionStorage.setItem('pkce_verifier', verifier);
-		sessionStorage.setItem('pkce_state', state);
-
-		var challenge = await challengeOf(verifier);
-		var sep = loginRedirect.indexOf('?') < 0 ? '?' : '&';
-		location.href = loginRedirect + sep
-			+ 'client_id=' + encodeURIComponent(CLIENT_ID)
-			+ '&code_challenge=' + encodeURIComponent(challenge)
-			+ '&code_challenge_method=S256'
-			+ '&state=' + encodeURIComponent(state);
 	}
 	
 	rule_1()
@@ -206,7 +221,7 @@ class LoginPage extends Page
 				{
 					e.stopImmediatePropagation();
 					e.preventDefault();
-					self.startLogin(response.response.login_redirect, document.getElementById('remember_me').checked);
+					startLogin(response.response.login_redirect, document.getElementById('remember_me').checked);
 				}}, Translator.get('login.login'))
 			);
 			div.classList.remove('wait');
@@ -242,6 +257,8 @@ class LoginPage extends Page
 					self.dom.classList.remove('wait');
 					self.dom.remove();
 					self.grantor.ok();
+					if( self.linked ) Notify.success(Translator.get('login.link.success'));
+					self.linked = false;
 				}
 				else
 					self.rule_2_display(config.user.name);
