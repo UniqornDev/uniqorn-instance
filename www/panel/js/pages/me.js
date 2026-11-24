@@ -1,5 +1,6 @@
 import { Page, Node, Ajax, Translator, Notify, Modal } from 'core';
 import { css, safeHtml } from 'core';
+import { startLink } from '../signin.js';
 css('me');
 
 class AccountPage extends Page
@@ -30,10 +31,12 @@ class AccountPage extends Page
 					Node.span(Translator.get('me.logout'))])
 			]),
 			Node.section({id: "user_info", classList: 'wait'}),
+			Node.section({id: "link_info", classList: 'wait'}),
 			Node.section({id: "token_info", classList: 'wait'})
 		);
 
 		this.initInfo();
+		this.initLinks();
 		this.initToken();
 	}
 
@@ -88,6 +91,102 @@ class AccountPage extends Page
 			else
 				Notify.error(Translator.get('fetch.error'));
 		});
+	}
+
+	initLinks()
+	{
+		var self = this;
+		var section = this.dom.querySelector('#link_info');
+		while(section.firstChild) section.firstChild.remove();
+		section.classList.add('wait');
+
+		Promise.all([Ajax.get("/api/security/me"), Ajax.get("/oidc/providers"), Ajax.get("/oidc/local")]).then(([me, available, local]) =>
+		{
+			var linked = me.response.providers;
+			// the provider this panel signs in with is its front door: it is neither unlinked nor linked from here
+			var panel = local.response.id;
+			// the listed providers are the active ones: only the external sign-ins can be linked, once
+			var linkable = available.response.filter(p => p.type == 'oidc' && !!p.login_redirect && p.id != panel && !linked.find(l => l.id == p.id));
+
+			section.append(
+				Node.h2(Translator.get('me.links')),
+				Node.p(Translator.get('me.links.explain')),
+				Node.div(Node.div({className: 'detail'}, linked.map(p =>
+					Node.p([
+						Node.span({className: 'title'}, safeHtml(p.name)),
+						Node.span({className: 'value'}, [
+							Node.span({className: 'tag'},
+								p.type == 'local' ? Translator.get('me.link.type.local') :
+								p.type == 'oidc' ? Translator.get('me.link.type.oidc') :
+								Translator.get('me.link.type.other')),
+							p.type != 'oidc' ? null :
+							p.id == panel ? Node.span({className: 'validity'}, Translator.get('me.link.panel')) :
+							[
+								Node.button({className: 'raised', disabled: linked.length < 2, click: (e) => { e.preventDefault(); self.unlink(p); }}, [
+									Node.span({className: 'icon'}, 'link_off'),
+									Node.span(Translator.get('me.unlink'))]),
+								linked.length < 2 ? Node.span({className: 'validity'}, Translator.get('me.link.only')) : null
+							]
+						])
+					]))
+				)),
+				Node.div({className: 'action'}, linkable.map(p =>
+					Node.button({className: 'raised', click: (e) => { e.preventDefault(); self.link(p); }}, [
+						Node.span({className: 'icon'}, 'add_link'),
+						Node.span(Translator.get('me.link.add', safeHtml(p.name)))])
+				))
+			);
+			section.classList.remove('wait');
+		}, (error) =>
+		{
+			if( error.response && error.response.error && error.response.error.message )
+				Notify.error(safeHtml(error.response.error.message));
+			else
+				Notify.error(Translator.get('fetch.error'));
+		});
+	}
+
+	link(provider)
+	{
+		var section = this.dom.querySelector('#link_info');
+		section.classList.add('wait');
+
+		Ajax.post('/api/security/me/link', {data: {provider: provider.id}}).then((result) =>
+		{
+			// the same sign-in as the login page, bound to this session by the ticket: it comes back to this page
+			startLink(provider.login_redirect, result.response.ticket);
+		}, (error) =>
+		{
+			if( error.response && error.response.error && error.response.error.message )
+				Notify.error(safeHtml(error.response.error.message));
+			else
+				Notify.error(Translator.get('me.link.error'));
+			section.classList.remove('wait');
+		});
+	}
+
+	unlink(provider)
+	{
+		var self = this;
+		var section = this.dom.querySelector('#link_info');
+
+		Modal.confirm(Translator.get('me.unlink.confirm', safeHtml(provider.name)), [Translator.get('me.unlink'), Translator.get('cancel')]).then(index =>
+		{
+			if( index > 0 ) return;
+			section.classList.add('wait');
+			Ajax.delete('/api/security/me/link', {data: {provider: provider.id}}).then(() =>
+			{
+				Notify.success(Translator.get('me.unlink.success'));
+				self.initLinks();
+			}, (error) =>
+			{
+				if( error.response && error.response.error && error.response.error.message )
+					Notify.error(safeHtml(error.response.error.message));
+				else
+					Notify.error(Translator.get('me.unlink.error'));
+				section.classList.remove('wait');
+			});
+		}, () => {});
 	}
 
 	initToken()
