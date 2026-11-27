@@ -112,7 +112,7 @@ public class ContributorEndpoints
 	private static String location(String kind, String name, String extension)
 	{
 		if( name == null || name.isEmpty() || name.length() > 50 || name.equals(".") || name.equals("..")
-			|| name.chars().anyMatch(c -> c == '/' || c == '\\' || c == '?' || Character.isISOControl(c) || Character.getType(c) == Character.FORMAT) )
+			|| name.codePoints().anyMatch(c -> c == '/' || c == '\\' || c == '?' || Character.isISOControl(c) || Character.getType(c) == Character.FORMAT) )
 			throw new HttpException(400, "Invalid name: at most 50 characters, '/', '\\', '?', control and format characters and the names '.' and '..' are not allowed");
 		return Manager.of(Config.class).get(Api.class, "rootstorage").asString() + "/" + Manager.of(Config.class).get(Api.class, "storage").asString()
 			+ "/" + kind + "/" + name + extension;
