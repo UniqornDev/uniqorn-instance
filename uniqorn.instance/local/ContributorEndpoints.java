@@ -82,6 +82,25 @@ public class ContributorEndpoints
 	}
 
 	/**
+	 * Returns the location on disk of a contributor file storage or sqlite database, derived from its name, so that
+	 * two of them never share or nest: a storage is the folder {@code storages/<name>}, a database the file
+	 * {@code databases/<name>.db}, both in the contributor storage area.
+	 * @param kind the folder of that kind, {@code storages} or {@code databases}
+	 * @param name the name, a single segment
+	 * @param extension the file extension, empty for a folder
+	 * @return the location
+	 * @throws HttpException 400 if the name is not a single safe segment of at most 50 characters
+	 */
+	private static String location(String kind, String name, String extension)
+	{
+		if( name == null || name.isEmpty() || name.length() > 50 || name.equals(".") || name.equals("..")
+			|| name.chars().anyMatch(c -> c == '/' || c == '\\' || c == '?' || Character.isISOControl(c) || Character.getType(c) == Character.FORMAT) )
+			throw new HttpException(400, "Invalid name: at most 50 characters, '/', '\\', '?', control and format characters and the names '.' and '..' are not allowed");
+		return Manager.of(Config.class).get(Api.class, "rootstorage").asString() + "/" + Manager.of(Config.class).get(Api.class, "storage").asString()
+			+ "/" + kind + "/" + name + extension;
+	}
+
+	/**
 	 * Quotes a table or column name for the SQL dialect of a database, so that it is always read as a
 	 * single identifier whatever characters it contains: backticks for MariaDB, double quotes for
 	 * SQLite and PostgreSQL, the quote character itself being doubled.
@@ -1486,10 +1505,10 @@ public class ContributorEndpoints
 				.optional(false))
 			.add(new Parameter("parameters")
 				.summary("Parameters")
-				.description("The specific storage parameters for the selected type")
+				.description("The specific storage parameters for the selected type. A file storage takes none: its folder is derived from its name.")
 				.format(Parameter.Format.JSON)
 				.rule(Parameter.Rule.JSON_MAP)
-				.optional(false))
+				.optional(true))
 			.create()
 			.<Rest.Type>cast()
 			.process(data ->
@@ -1498,13 +1517,9 @@ public class ContributorEndpoints
 				if( c == null )
 					throw new HttpException(400, "Storage type not available");
 				
-				if( data.asString("type").equals("file") )
-				{
-					// the path is always under the storage root, whether it is given relative to it or already under it
-					String root = Manager.of(Config.class).get(Api.class, "rootstorage").asString() + "/" + Manager.of(Config.class).get(Api.class, "storage").asString();
-					String path = Storage.resolve(root, Storage.relativize(root, data.get("parameters").asString("root")));
-					data.get("parameters").put("root", path);
-				}
+				Data parameters = data.isMap("parameters") ? data.get("parameters") : Data.map();
+				String root = data.asString("type").equals("file") ? location("storages", data.asString("name"), "") : null;
+				if( root != null ) parameters.put("root", root);
 				
 				synchronized(_Storage.class)
 				{
@@ -1514,8 +1529,14 @@ public class ContributorEndpoints
 					if( Registry.of(Storage.class).get(data.asString("name")) != null )
 						throw new HttpException(400, "Duplicate storage name");
 					
-					Storage.Type s = Factory.of(Storage.class).get(c).create(Data.map().put("parameters", data.get("parameters")))
-						.name(data.asString("name"));
+					// a storage renamed keeps its folder: a new one with its former name would share it
+					if( root != null && !Registry.of(Storage.class).filter(s -> s.type().startsWith("uniqorn.storage.") && root.equalsIgnoreCase(s.valueOf("root").asString())).isEmpty() )
+						throw new HttpException(400, "That name was used by a storage that was renamed, its folder is still in use");
+					
+					Storage.Type s;
+					try { s = Factory.of(Storage.class).get(c).create(Data.map().put("parameters", parameters)); }
+					catch(IllegalArgumentException e) { throw new HttpException(400, e.getMessage() == null ? "Invalid parameters" : e.getMessage()); }
+					s.name(data.asString("name"));
 					
 					return Data.map().put("id", s.id());
 				}
@@ -1652,10 +1673,10 @@ public class ContributorEndpoints
 				.optional(false))
 			.add(new Parameter("parameters")
 				.summary("Parameters")
-				.description("The specific database parameters for the selected type")
+				.description("The specific database parameters for the selected type. A sqlite database takes none: its file is derived from its name.")
 				.format(Parameter.Format.JSON)
 				.rule(Parameter.Rule.JSON_MAP)
-				.optional(false))
+				.optional(true))
 			.create()
 			.<Rest.Type>cast()
 			.process(data ->
@@ -1664,24 +1685,27 @@ public class ContributorEndpoints
 				if( c == null )
 					throw new HttpException(400, "Database type not available");
 				
-				if( data.asString("type").equals("sqlite") )
-				{
-					// the path is always under the storage root, whether it is given relative to it or already under it
-					String root = Manager.of(Config.class).get(Api.class, "rootstorage").asString() + "/" + Manager.of(Config.class).get(Api.class, "storage").asString();
-					String path = Storage.resolve(root, Storage.relativize(root, data.get("parameters").asString("path")));
-					data.get("parameters").put("path", path);
-				}
+				Data parameters = data.isMap("parameters") ? data.get("parameters") : Data.map();
+				String path = data.asString("type").equals("sqlite") ? location("databases", data.asString("name"), ".db") : null;
+				if( path != null ) parameters.put("path", path);
 				
 				synchronized(_Database.class)
 				{
+
 					if( Registry.of(Database.class).filter(d -> d.type().startsWith("uniqorn.database.")).size() >= Manager.of(Config.class).get(Api.class, "databases").asInt() )
 						throw new HttpException(429, "Maximum number of databases reached");
 					
 					if( Registry.of(Database.class).get(data.asString("name")) != null )
 						throw new HttpException(400, "Duplicate database name");
 					
-					Database.Type d = Factory.of(Database.class).get(c).create(Data.map().put("parameters", data.get("parameters")))
-						.name(data.asString("name"));
+					// a database renamed keeps its file: a new one with its former name would share it
+					if( path != null && !Registry.of(Database.class).filter(d -> d.type().startsWith("uniqorn.database.") && path.equalsIgnoreCase(d.valueOf("path").asString())).isEmpty() )
+						throw new HttpException(400, "That name was used by a database that was renamed, its file is still in use");
+					
+					Database.Type d;
+					try { d = Factory.of(Database.class).get(c).create(Data.map().put("parameters", parameters)); }
+					catch(IllegalArgumentException e) { throw new HttpException(400, e.getMessage() == null ? "Invalid parameters" : e.getMessage()); }
+					d.name(data.asString("name"));
 					
 					return Data.map().put("id", d.id());
 				}

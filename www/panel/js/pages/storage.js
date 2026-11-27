@@ -232,7 +232,7 @@ class StoragePage extends Page
 				]),
 				Node.p([
 					Node.span({className: 'title'}, Translator.get('storage.file.path')),
-					Node.span({className: 'text'}, safeHtml(storage.parameters.root.replace(/^\/?storage\//i, '')))
+					Node.span({className: 'text'}, safeHtml(storage.parameters.root.replace(/^.*\/(storages\/)/, '$1')))
 				])
 			];
 		}
@@ -327,14 +327,6 @@ class StoragePage extends Page
 
 	addStorage_params(type)
 	{
-		if( type == 'file' )
-		{
-			return Node.fieldset([
-				Node.label(Translator.get('storage.file.path')),
-				Node.input({type: 'text', name: 'root', placeholder: Translator.get('storage.file.path')})
-			]);
-		}
-
 		if( type == 'aws' )
 		{
 			return [
@@ -519,7 +511,7 @@ class StoragePage extends Page
 				]),
 				Node.p([
 					Node.span({className: 'title'}, Translator.get('storage.database.path')),
-					Node.span({className: 'text'}, safeHtml(db.parameters.path.replace(/^\/?storage\//i, '')))
+					Node.span({className: 'text'}, safeHtml(db.parameters.path.replace(/^.*\/(databases\/)/, '$1')))
 				])
 			];
 		}
@@ -631,14 +623,6 @@ class StoragePage extends Page
 
 	addDatabase_params(type)
 	{
-		if( type == 'sqlite' )
-		{
-			return Node.fieldset([
-				Node.label(Translator.get('storage.database.path')),
-				Node.input({type: 'text', name: 'path', placeholder: Translator.get('storage.database.path')})
-			]);
-		}
-
 		if( type == 'mariadb' || type == 'pgsql' )
 		{
 			return [
