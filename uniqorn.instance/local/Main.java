@@ -245,7 +245,7 @@ public class Main extends Plugin
 		} catch (Exception e) { Manager.of(Logger.class).severe(Api.class, e); }
 		
 		try {
-			// the local storage has its own folder in the storage area, beside the contributor storages and databases, never above them
+			// the local storage has its own folder in the storage area, beside the contributor storages and databases
 			Factory.of(Storage.class).get(uniqorn.storage.File.class).create(Data.map().put("id", Constants.LOCAL_STORAGE).put("parameters", 
 				Data.map().put("root", Manager.of(Config.class).get(Api.class, "rootstorage").asString() + "/" + Manager.of(Config.class).get(Api.class, "storage").asString() + "/default")))
 				.name("Local Storage").internal(true).snapshotMode(SnapshotMode.NONE)
