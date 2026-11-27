@@ -1535,7 +1535,7 @@ public class ContributorEndpoints
 					
 					Storage.Type s;
 					try { s = Factory.of(Storage.class).get(c).create(Data.map().put("parameters", parameters)); }
-					catch(IllegalArgumentException e) { throw new HttpException(400, e.getMessage()); }
+					catch(IllegalArgumentException e) { throw new HttpException(400, e.getMessage() == null ? "Invalid parameters" : e.getMessage()); }
 					s.name(data.asString("name"));
 					
 					return Data.map().put("id", s.id());
@@ -1704,7 +1704,7 @@ public class ContributorEndpoints
 					
 					Database.Type d;
 					try { d = Factory.of(Database.class).get(c).create(Data.map().put("parameters", parameters)); }
-					catch(IllegalArgumentException e) { throw new HttpException(400, e.getMessage()); }
+					catch(IllegalArgumentException e) { throw new HttpException(400, e.getMessage() == null ? "Invalid parameters" : e.getMessage()); }
 					d.name(data.asString("name"));
 					
 					return Data.map().put("id", d.id());
