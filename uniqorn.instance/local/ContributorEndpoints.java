@@ -88,6 +88,18 @@ public class ContributorEndpoints
 	}
 
 	/**
+	 * Normalizes a storage path sent by the caller
+	 * @param path the path, as received
+	 * @return the normalized path
+	 * @throws HttpException 400 if the path holds a control or a format character
+	 */
+	private static String storagePath(String path)
+	{
+		try { return Storage.normalize(path); }
+		catch(IllegalArgumentException e) { throw new HttpException(400, e.getMessage()); }
+	}
+
+	/**
 	 * Returns the location on disk of a contributor file storage or sqlite database, derived from its name, so that
 	 * two of them never share or nest: a storage is the folder {@code storages/<name>}, a database the file
 	 * {@code databases/<name>.db}, both in the contributor storage area.
@@ -464,7 +476,7 @@ public class ContributorEndpoints
 						throw new HttpException(400, "Duplicate workspace name");
 					
 					// normalize prefix
-					String prefix = Storage.normalize(data.asString("name"));
+					String prefix = storagePath(data.asString("name"));
 					
 					Workspace.Type workspace = Factory.of(Workspace.class).get(Workspace.class).create()
 						.name(data.asString("name"))
@@ -1882,7 +1894,7 @@ public class ContributorEndpoints
 				Storage.Type s = Registry.of(Storage.class).get(data.asString("id"));
 				if( s == null || !s.type().startsWith("uniqorn.storage.") ) throw new HttpException(404, "Unknown storage");
 
-				Collection<String> entries = s.tree(Storage.normalize(data.asString("path")));
+				Collection<String> entries = s.tree(storagePath(data.asString("path")));
 				Data list = Data.list();
 				for( String entry : entries )
 				{
@@ -1916,7 +1928,7 @@ public class ContributorEndpoints
 				Storage.Type s = Registry.of(Storage.class).get(data.asString("id"));
 				if( s == null || !s.type().startsWith("uniqorn.storage.") ) throw new HttpException(404, "Unknown storage");
 
-				String normalized = Storage.normalize(data.asString("path"));
+				String normalized = storagePath(data.asString("path"));
 				byte[] bytes = s.get(normalized);
 				if( bytes == null ) throw new HttpException(404, "File not found");
 
@@ -1980,7 +1992,7 @@ public class ContributorEndpoints
 						"Update " + asset, null);
 				}
 				else
-					s.put(Storage.normalize(data.asString("path")), content);
+					s.put(storagePath(data.asString("path")), content);
 
 				return Data.map().put("success", true);
 			})
@@ -2023,7 +2035,7 @@ public class ContributorEndpoints
 						"Remove " + asset, null);
 				}
 				else
-					s.remove(Storage.normalize(data.asString("path")));
+					s.remove(storagePath(data.asString("path")));
 
 				return Data.map().put("success", true);
 			})
