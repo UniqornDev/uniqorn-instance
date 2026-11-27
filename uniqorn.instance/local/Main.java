@@ -144,8 +144,9 @@ public class Main extends Plugin
 			.rule(Parameter.Rule.PATH)
 			.defaultValue("/upi"));
 		config.declare(Api.class, new Parameter("storage")
-			.summary("Local storage path")
-			.description("The path to the default local storage location, relative to the root storage. "
+			.summary("Storage area path")
+			.description("The path to the storage area, relative to the root storage: it holds the default local storage in its 'default' folder, "
+				+ "and the contributor storages and databases in its 'storages' and 'databases' folders. "
 				+ "The path contains only ASCII letters, digits, spaces and the characters '/', '.', '-', '_' and ':', "
 				+ "uses forward slashes (also on Windows) and contains no '..' segment. It is required: an empty or blank path is refused.")
 			.format(Parameter.Format.TEXT)
@@ -244,8 +245,9 @@ public class Main extends Plugin
 		} catch (Exception e) { Manager.of(Logger.class).severe(Api.class, e); }
 		
 		try {
+			// the local storage has its own folder in the storage area, beside the contributor storages and databases, never above them
 			Factory.of(Storage.class).get(uniqorn.storage.File.class).create(Data.map().put("id", Constants.LOCAL_STORAGE).put("parameters", 
-				Data.map().put("root", Manager.of(Config.class).get(Api.class, "rootstorage").asString() + "/" + Manager.of(Config.class).get(Api.class, "storage").asString())))
+				Data.map().put("root", Manager.of(Config.class).get(Api.class, "rootstorage").asString() + "/" + Manager.of(Config.class).get(Api.class, "storage").asString() + "/default")))
 				.name("Local Storage").internal(true).snapshotMode(SnapshotMode.NONE)
 				.<Storage.Type>cast().put(".empty", "");
 		} catch (Exception e) { Manager.of(Logger.class).severe(Api.class, e); }
