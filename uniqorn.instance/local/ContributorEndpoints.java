@@ -89,13 +89,13 @@ public class ContributorEndpoints
 	 * @param name the name, a single segment
 	 * @param extension the file extension, empty for a folder
 	 * @return the location
-	 * @throws HttpException 400 if the name is not a single safe segment
+	 * @throws HttpException 400 if the name is not a single safe segment of at most 50 characters
 	 */
 	private static String location(String kind, String name, String extension)
 	{
-		if( name == null || name.isEmpty() || name.equals(".") || name.equals("..")
-			|| name.chars().anyMatch(c -> c == '/' || c == '\\' || c == '?' || Character.isISOControl(c)) )
-			throw new HttpException(400, "Invalid name: '/', '\\', '?', control characters and the names '.' and '..' are not allowed");
+		if( name == null || name.isEmpty() || name.length() > 50 || name.equals(".") || name.equals("..")
+			|| name.chars().anyMatch(c -> c == '/' || c == '\\' || c == '?' || Character.isISOControl(c) || Character.getType(c) == Character.FORMAT) )
+			throw new HttpException(400, "Invalid name: at most 50 characters, '/', '\\', '?', control and format characters and the names '.' and '..' are not allowed");
 		return Manager.of(Config.class).get(Api.class, "rootstorage").asString() + "/" + Manager.of(Config.class).get(Api.class, "storage").asString()
 			+ "/" + kind + "/" + name + extension;
 	}
@@ -1523,18 +1523,20 @@ public class ContributorEndpoints
 				
 				synchronized(_Storage.class)
 				{
-					// a storage renamed keeps its folder: a new one with its former name would share it
-					if( root != null && !Registry.of(Storage.class).filter(s -> s.type().startsWith("uniqorn.storage.") && root.equals(s.valueOf("root").asString())).isEmpty() )
-						throw new HttpException(400, "The folder of a storage of that name is in use");
-					
 					if( Registry.of(Storage.class).filter(s -> s.type().startsWith("uniqorn.storage.")).size() >= Manager.of(Config.class).get(Api.class, "storages").asInt() )
 						throw new HttpException(429, "Maximum number of storages reached");
 					
 					if( Registry.of(Storage.class).get(data.asString("name")) != null )
 						throw new HttpException(400, "Duplicate storage name");
 					
-					Storage.Type s = Factory.of(Storage.class).get(c).create(Data.map().put("parameters", parameters))
-						.name(data.asString("name"));
+					// a storage renamed keeps its folder: a new one with its former name would share it
+					if( root != null && !Registry.of(Storage.class).filter(s -> s.type().startsWith("uniqorn.storage.") && root.equalsIgnoreCase(s.valueOf("root").asString())).isEmpty() )
+						throw new HttpException(400, "That name was used by a storage that was renamed, its folder is still in use");
+					
+					Storage.Type s;
+					try { s = Factory.of(Storage.class).get(c).create(Data.map().put("parameters", parameters)); }
+					catch(IllegalArgumentException e) { throw new HttpException(400, e.getMessage()); }
+					s.name(data.asString("name"));
 					
 					return Data.map().put("id", s.id());
 				}
@@ -1689,18 +1691,21 @@ public class ContributorEndpoints
 				
 				synchronized(_Database.class)
 				{
-					// a database renamed keeps its file: a new one with its former name would share it
-					if( path != null && !Registry.of(Database.class).filter(d -> d.type().startsWith("uniqorn.database.") && path.equals(d.valueOf("path").asString())).isEmpty() )
-						throw new HttpException(400, "The file of a database of that name is in use");
-					
+
 					if( Registry.of(Database.class).filter(d -> d.type().startsWith("uniqorn.database.")).size() >= Manager.of(Config.class).get(Api.class, "databases").asInt() )
 						throw new HttpException(429, "Maximum number of databases reached");
 					
 					if( Registry.of(Database.class).get(data.asString("name")) != null )
 						throw new HttpException(400, "Duplicate database name");
 					
-					Database.Type d = Factory.of(Database.class).get(c).create(Data.map().put("parameters", parameters))
-						.name(data.asString("name"));
+					// a database renamed keeps its file: a new one with its former name would share it
+					if( path != null && !Registry.of(Database.class).filter(d -> d.type().startsWith("uniqorn.database.") && path.equalsIgnoreCase(d.valueOf("path").asString())).isEmpty() )
+						throw new HttpException(400, "That name was used by a database that was renamed, its file is still in use");
+					
+					Database.Type d;
+					try { d = Factory.of(Database.class).get(c).create(Data.map().put("parameters", parameters)); }
+					catch(IllegalArgumentException e) { throw new HttpException(400, e.getMessage()); }
+					d.name(data.asString("name"));
 					
 					return Data.map().put("id", d.id());
 				}
