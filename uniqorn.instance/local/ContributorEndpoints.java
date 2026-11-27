@@ -1831,8 +1831,13 @@ public class ContributorEndpoints
 					Database.Type d = Registry.of(Database.class).get(data.asString("id"));
 					if( d == null || !d.type().startsWith("uniqorn.database.") ) throw new HttpException(404, "Unknown database");
 					
-					// a database bound to its own file takes it along; removed first, so a failure keeps the database
-					if( d.type().equals("uniqorn.database.sqlite") ) removeLocation("databases", d.valueOf("path").asString());
+					// a database bound to its own file takes it along: its connections closed first, so that none
+					// recreates the file or later removes the journal of a new database of that name
+					if( d.type().equals("uniqorn.database.sqlite") )
+					{
+						d.close(true);
+						removeLocation("databases", d.valueOf("path").asString());
+					}
 					Registry.of(Database.class).remove(data.asString("id"));
 					return Data.map().put("success", true);
 				}
