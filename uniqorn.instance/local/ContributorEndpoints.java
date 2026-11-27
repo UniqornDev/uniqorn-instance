@@ -1,6 +1,8 @@
 package local;
 
 import java.nio.charset.StandardCharsets;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
@@ -98,6 +100,45 @@ public class ContributorEndpoints
 			throw new HttpException(400, "Invalid name: at most 50 characters, '/', '\\', '?', control and format characters and the names '.' and '..' are not allowed");
 		return Manager.of(Config.class).get(Api.class, "rootstorage").asString() + "/" + Manager.of(Config.class).get(Api.class, "storage").asString()
 			+ "/" + kind + "/" + name + extension;
+	}
+
+	/**
+	 * Removes from disk the location of a contributor file storage or sqlite database that is bound to its own
+	 * location, the one {@link #location(String, String, String)} derives: its folder with all its content, or its
+	 * database file with the journal files next to it. A location elsewhere is left on disk.
+	 * @param kind the folder of that kind, {@code storages} or {@code databases}
+	 * @param location the location of the storage or database
+	 * @throws HttpException 500 if the location cannot be removed
+	 */
+	private static void removeLocation(String kind, String location)
+	{
+		if( location == null || location.isEmpty() ) return;
+		Path area = Paths.get(Manager.of(Config.class).get(Api.class, "rootstorage").asString(), Manager.of(Config.class).get(Api.class, "storage").asString(), kind).toAbsolutePath().normalize();
+		Path own = Paths.get(location).toAbsolutePath().normalize();
+		if( !area.equals(own.getParent()) ) return;
+		
+		try
+		{
+			if( kind.equals("databases") )
+			{
+				for( String suffix : new String[] { "", "-wal", "-shm", "-journal" } )
+					Files.deleteIfExists(Paths.get(own + suffix));
+			}
+			else if( Files.isDirectory(own, java.nio.file.LinkOption.NOFOLLOW_LINKS) )
+			{
+				// the links inside are removed, never followed
+				try( java.util.stream.Stream<Path> walk = Files.walk(own) )
+				{
+					for( Path p : walk.sorted(java.util.Comparator.reverseOrder()).collect(Collectors.toList()) )
+						Files.delete(p);
+				}
+			}
+		}
+		catch(IOException e)
+		{
+			Manager.of(Logger.class).warning(Api.class, e);
+			throw new HttpException(500, "The location on disk could not be removed");
+		}
 	}
 
 	/**
@@ -1613,6 +1654,8 @@ public class ContributorEndpoints
 					Storage.Type s = Registry.of(Storage.class).get(data.asString("id"));
 					if( s == null || !s.type().startsWith("uniqorn.storage.") ) throw new HttpException(404, "Unknown storage");
 					
+					// a storage bound to its own folder takes it along; removed first, so a failure keeps the storage
+					if( s.type().equals("uniqorn.storage.file") ) removeLocation("storages", s.valueOf("root").asString());
 					Registry.of(Storage.class).remove(data.asString("id"));
 					return Data.map().put("success", true);
 				}
@@ -1778,6 +1821,8 @@ public class ContributorEndpoints
 					Database.Type d = Registry.of(Database.class).get(data.asString("id"));
 					if( d == null || !d.type().startsWith("uniqorn.database.") ) throw new HttpException(404, "Unknown database");
 					
+					// a database bound to its own file takes it along; removed first, so a failure keeps the database
+					if( d.type().equals("uniqorn.database.sqlite") ) removeLocation("databases", d.valueOf("path").asString());
 					Registry.of(Database.class).remove(data.asString("id"));
 					return Data.map().put("success", true);
 				}
