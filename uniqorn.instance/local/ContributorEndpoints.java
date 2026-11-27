@@ -2,16 +2,20 @@ package local;
 
 import java.nio.charset.StandardCharsets;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
 
 import aeonics.Boot;
@@ -121,20 +125,26 @@ public class ContributorEndpoints
 		{
 			if( kind.equals("databases") )
 			{
-				for( String suffix : new String[] { "", "-wal", "-shm", "-journal" } )
+				// the journal files first: a journal left next to a new database of that name would be replayed
+				for( String suffix : new String[] { "-wal", "-shm", "-journal", "" } )
 					Files.deleteIfExists(Paths.get(own + suffix));
 			}
-			else if( Files.isDirectory(own, java.nio.file.LinkOption.NOFOLLOW_LINKS) )
+			else if( Files.isDirectory(own, LinkOption.NOFOLLOW_LINKS) )
 			{
 				// the links inside are removed, never followed
-				try( java.util.stream.Stream<Path> walk = Files.walk(own) )
+				try( Stream<Path> walk = Files.walk(own) )
 				{
-					for( Path p : walk.sorted(java.util.Comparator.reverseOrder()).collect(Collectors.toList()) )
-						Files.delete(p);
+					for( Path p : walk.sorted(Comparator.reverseOrder()).collect(Collectors.toList()) )
+						Files.deleteIfExists(p);
 				}
 			}
+			else
+			{
+				// a location that is a link is removed as a link, its target untouched
+				Files.deleteIfExists(own);
+			}
 		}
-		catch(IOException e)
+		catch(IOException | UncheckedIOException e)
 		{
 			Manager.of(Logger.class).warning(Api.class, e);
 			throw new HttpException(500, "The location on disk could not be removed");
@@ -1633,7 +1643,7 @@ public class ContributorEndpoints
 		private static final Endpoint.Rest.Type storageDelete = new Endpoint.Rest() { }
 			.template()
 			.summary("Delete storage")
-			.description("This endpoint removes a storage")
+			.description("This endpoint removes a storage. A file storage also removes its folder and everything in it from disk.")
 			.add(new Parameter("id")
 				.summary("Id")
 				.description("The storage id")
@@ -1802,7 +1812,7 @@ public class ContributorEndpoints
 		private static final Endpoint.Rest.Type databaseDelete = new Endpoint.Rest() { }
 			.template()
 			.summary("Delete database")
-			.description("This endpoint removes a database")
+			.description("This endpoint removes a database. A sqlite database also removes its database file from disk.")
 			.add(new Parameter("id")
 				.summary("Id")
 				.description("The database id")

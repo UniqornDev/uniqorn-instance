@@ -415,7 +415,7 @@ export default {
 	'storage.file.explain': "The object storages is a simple file-oriented persistent storage that can be used to store and retrieve data. It acts as a bridge "
 		+ "between different technologies to ensure common operations from your APIs."
 		+ "<br /><span class=\"orange\">Storages cannot be modified after they are created. Create a new one if connection parameters changed.</span>",
-	'storage.file.delete.confirm': "Please confirm you want to remove storage <em>{}</em>."
+	'storage.file.delete.confirm': "Please confirm you want to remove storage <em>{}</em>. A filesystem storage is removed with all its files."
 		+ "<br />If this storage is used in your API code, you will have to update it.",
 	'storage.file.delete.success': "Storage removed",
 	'storage.file.delete.error': "Could not remove storage",
@@ -431,7 +431,7 @@ export default {
 	'storage.database.title': "Databases",
 	'storage.database.explain': "Databases offer direct SQL access to various providers."
 		+ "<br /><span class=\"orange\">Databases cannot be modified after they are created. Create a new one if connection parameters changed.</span>",
-	'storage.database.delete.confirm': "Please confirm you want to remove database <em>{}</em>."
+	'storage.database.delete.confirm': "Please confirm you want to remove database <em>{}</em>. A SQLite database is removed with its data file."
 		+ "<br />If this database is used in your API code, you will have to update it.",
 	'storage.database.delete.success': "Database removed",
 	'storage.database.delete.error': "Could not remove database",
