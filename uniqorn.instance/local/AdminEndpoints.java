@@ -49,13 +49,10 @@ public class AdminEndpoints
 		
 		// throttled like a login, success is only recorded once both factors passed
 		String login = Manager.of(Config.class).get(Security.class, "defaultadmin").asString().strip();
-		User.Type admin = Registry.of(User.class).get(login);
-		if( admin != null && Manager.of(Security.class).isLocked(admin.id()) ) throw new HttpException(429, "Too many attempts");
-
-		User.Type u = provider.authenticate(Data.map().put("username", login).put("password", password));
-		if( u == null || !u.hasRole(Role.SUPERADMIN) )
+		User.Type u = Manager.of(Security.class).authenticate(provider, Data.map().put("username", login).put("password", password));
+		if( !u.hasRole(Role.SUPERADMIN) )
 		{
-			if( admin != null ) Manager.of(Security.class).recordFailedAuthentication(admin.id());
+			if( u != User.ANONYMOUS ) Manager.of(Security.class).recordFailedAuthentication(u.id());
 			throw new HttpException(400, "Invalid credentials");
 		}
 
