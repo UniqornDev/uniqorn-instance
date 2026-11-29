@@ -263,6 +263,8 @@ public class ContributorEndpoints
 			.<Rest.Type>cast()
 			.process((data, user) ->
 			{
+				// nothing to opt out of when the user is enrolled nowhere
+				if( !Multifactor.enrolled(user) ) return Data.map().put("success", true);
 				if( !Manager.of(Security.class).confirm(user, data) )
 					throw new HttpException(403, "OTP code mismatch");
 
