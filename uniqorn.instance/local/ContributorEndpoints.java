@@ -225,6 +225,11 @@ public class ContributorEndpoints
 				.description("The new user password")
 				.format(Parameter.Format.TEXT)
 				.optional(false))
+			.add(new Parameter("otp")
+				.summary("OTP")
+				.description("The current code of a second factor, required when the user is enrolled with one.")
+				.format(Parameter.Format.TEXT)
+				.optional(true))
 			.create()
 			.<Rest.Type>cast()
 			.process((data, user) ->
@@ -235,7 +240,13 @@ public class ContributorEndpoints
 				// verify current password, throttled like a login so a stolen token cannot brute force it
 				User.Type check = Manager.of(Security.class).authenticate(provider, Data.map().put("username", user.name()).put("password", data.asString("current_password")));
 				if( !check.id().equals(user.id()) ) throw new HttpException(403, "Invalid current password");
-				Manager.of(Security.class).recordSuccessfulAuthentication(user.id());
+				// a session token does not prove its holder has the second factor: the change asks for its code too
+				if( Multifactor.enrolled(user) )
+				{
+					if( !Manager.of(Security.class).confirm(user, Data.map().put("otp", data.asString("otp"))) )
+						throw new HttpException(403, "Invalid multifactor confirmation");
+				}
+				else Manager.of(Security.class).recordSuccessfulAuthentication(user.id());
 
 				// leave and rejoin
 				provider.leave(user);
@@ -252,24 +263,30 @@ public class ContributorEndpoints
 			
 		private static final Endpoint.Rest.Type selfReset = new Endpoint.Rest() { }
 			.template()
-			.summary("Reset OTP")
-			.description("This endpoint can be used to reset the OTP of the current user.")
+			.summary("Remove a second factor")
+			.description("Removes the named second factor of the current user; the code of any of the user's second factors confirms the request.")
+			.add(new Parameter("factor")
+				.summary("Second factor")
+				.description("The id of the second factor to remove, as listed in the factors of the current user.")
+				.format(Parameter.Format.TEXT)
+				.optional(false))
 			.add(new Parameter("otp")
 				.summary("OTP")
-				.description("The current OTP code, required as proof of ownership when the user is enrolled.")
+				.description("The current code of any second factor of the user, required as proof of ownership when the user is enrolled with the named one.")
 				.optional(true)
 				.format(Parameter.Format.TEXT))
 			.create()
 			.<Rest.Type>cast()
 			.process((data, user) ->
 			{
-				// nothing to opt out of when the user is enrolled nowhere
-				if( !Multifactor.enrolled(user) ) return Data.map().put("success", true);
+				Multifactor.Type factor = Registry.of(Multifactor.class).get(data.asString("factor"));
+				if( factor == null ) throw new HttpException(400, "Unknown second factor");
+				// nothing to opt out of when the user is not enrolled with it; the code of any factor of the user proves the ownership
+				if( !factor.enrolled(user) ) return Data.map().put("success", true);
 				if( !Manager.of(Security.class).confirm(user, data) )
 					throw new HttpException(403, "OTP code mismatch");
 
-				for( Multifactor.Type m : Registry.of(Multifactor.class) )
-					m.forget(user);
+				factor.forget(user);
 
 				return Data.map().put("success", true);
 			})
