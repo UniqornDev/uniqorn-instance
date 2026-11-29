@@ -265,7 +265,7 @@ public class ContributorEndpoints
 		private static final Endpoint.Rest.Type selfReset = new Endpoint.Rest() { }
 			.template()
 			.summary("Remove a second factor")
-			.description("Removes the named second factor of the current user; the code of any of the user's second factors confirms the request.")
+			.description("Removes the named second factor of the current user; the proof of any of the user's second factors confirms the request.")
 			.add(new Parameter("factor")
 				.summary("Second factor")
 				.description("The id of the second factor to remove, as listed in the factors of the current user.")
