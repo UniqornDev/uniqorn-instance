@@ -35,9 +35,24 @@ class AccountPage extends Page
 			Node.section({id: "token_info", classList: 'wait'})
 		);
 
+		// the user is fetched once for the sections that show it
+		this.me(true);
 		this.initInfo();
 		this.initLinks();
 		this.initToken();
+	}
+
+	me(fresh)
+	{
+		if( fresh || !this.user ) this.user = Ajax.get("/api/security/me").then((result) => result.response);
+		return this.user;
+	}
+
+	refresh()
+	{
+		this.me(true);
+		this.initInfo();
+		this.initLinks();
 	}
 
 	initInfo()
@@ -47,12 +62,8 @@ class AccountPage extends Page
 		while(section.firstChild) section.firstChild.remove();
 		section.classList.add('wait');
 
-		Ajax.get("/api/security/me").then((result) =>
+		this.me().then((user) =>
 		{
-			var user = result.response;
-			// kept for the second factor and password dialogs
-			self.mfa = !!user.mfa;
-			self.factors = user.factors || [];
 			section.append(
 				Node.h2(Translator.get('me.info')),
 				Node.div(Node.div({className: 'detail'}, [
@@ -103,9 +114,9 @@ class AccountPage extends Page
 		while(section.firstChild) section.firstChild.remove();
 		section.classList.add('wait');
 
-		Promise.all([Ajax.get("/api/security/me"), Ajax.get("/oidc/providers"), Ajax.get("/oidc/local")]).then(([me, available, local]) =>
+		Promise.all([this.me(), Ajax.get("/oidc/providers"), Ajax.get("/oidc/local")]).then(([user, available, local]) =>
 		{
-			var linked = me.response.providers;
+			var linked = user.providers;
 			// the provider this panel signs in with is its front door: it is neither unlinked nor linked from here
 			var panel = local.response.id;
 			// the listed providers are the active ones: only the external sign-ins can be linked, once
@@ -180,7 +191,7 @@ class AccountPage extends Page
 			Ajax.delete('/api/security/me/link', {data: {provider: provider.id}}).then(() =>
 			{
 				Notify.success(Translator.get('me.unlink.success'));
-				self.initLinks();
+				self.refresh();
 			}, (error) =>
 			{
 				if( error.response && error.response.error && error.response.error.message )
@@ -274,29 +285,22 @@ class AccountPage extends Page
 		});
 	}
 
-	me()
-	{
-		var self = this;
-		if( self.factors ) return Promise.resolve();
-		return Ajax.get("/api/security/me").then((result) =>
-		{
-			self.mfa = !!result.response.mfa;
-			self.factors = result.response.factors || [];
-		});
-	}
-
 	reset_mfa()
 	{
 		var self = this;
-		self.me().then(() =>
+		// fetched again on open: a factor may have been enrolled elsewhere meanwhile
+		self.me(true).then((user) =>
 		{
-			if( self.factors.length == 0 )
+			self.initInfo();
+			self.initLinks();
+			var factors = user.factors || [];
+			if( factors.length == 0 )
 			{
 				Notify.info(Translator.get('me.mfa.none'));
 				return;
 			}
 
-			var factorSelect = self.factors.length < 2 ? null : Node.select({name: 'factor'}, self.factors.map(f =>
+			var factorSelect = factors.length < 2 ? null : Node.select({name: 'factor'}, factors.map(f =>
 				Node.option({value: f.id}, safeHtml(f.name || f.type))));
 			var otpInput = Node.input({type: 'text', name: 'otp', placeholder: Translator.get('me.mfa.otp'), autocomplete: 'one-time-code'});
 			Modal.confirm([
@@ -307,11 +311,11 @@ class AccountPage extends Page
 			], [Translator.get('reset'), Translator.get('cancel')]).then(index =>
 			{
 				if( index > 0 ) return;
-				var factor = factorSelect ? factorSelect.value : self.factors[0].id;
+				var factor = factorSelect ? factorSelect.value : factors[0].id;
 				Ajax.delete('/api/contributor/self/otp', {data: {factor: factor, otp: otpInput.value}}).then(() =>
 				{
 					Notify.success(Translator.get('me.mfa.success'));
-					self.initInfo();
+					self.refresh();
 				}, (error) =>
 				{
 					if( error.response && error.response.error && error.response.error.message )
@@ -332,7 +336,13 @@ class AccountPage extends Page
 	reset_password()
 	{
 		var self = this;
-		self.me().then(() => { self.password_dialog(); }, (error) =>
+		// fetched again on open: a factor may have been enrolled elsewhere meanwhile
+		self.me(true).then((user) =>
+		{
+			self.initInfo();
+			self.initLinks();
+			self.password_dialog(!!user.mfa);
+		}, (error) =>
 		{
 			if( error.response && error.response.error && error.response.error.message )
 				Notify.error(safeHtml(error.response.error.message));
@@ -341,7 +351,7 @@ class AccountPage extends Page
 		});
 	}
 
-	password_dialog()
+	password_dialog(mfa)
 	{
 		var self = this;
 		var m = Modal.custom([
@@ -352,7 +362,7 @@ class AccountPage extends Page
 				Node.input({name: 'current', type: 'password', placeholder: Translator.get('me.password.current')}),
 				Node.input({name: 'first', type: 'password', placeholder: Translator.get('me.password.first')}),
 				Node.input({name: 'second', type: 'password', placeholder: Translator.get('me.password.second')}),
-				self.mfa ? Node.input({name: 'otp', type: 'text', autocomplete: 'one-time-code', placeholder: Translator.get('me.password.otp')}) : null
+				mfa ? Node.input({name: 'otp', type: 'text', autocomplete: 'one-time-code', placeholder: Translator.get('me.password.otp')}) : null
 			]),
 			Node.div({className: 'action'},
 			[
@@ -386,7 +396,7 @@ class AccountPage extends Page
 					}
 
 					var data = {current_password: form.elements['current'].value, password: form.elements['first'].value};
-					if( self.mfa )
+					if( mfa )
 					{
 						if( !form.elements['otp'].value )
 						{
