@@ -13,7 +13,6 @@ import aeonics.entity.Step;
 import aeonics.entity.Storage;
 import aeonics.entity.Step.Origin;
 import aeonics.entity.security.Group;
-import aeonics.entity.security.Multifactor;
 import aeonics.entity.security.Provider;
 import aeonics.entity.security.Role;
 import aeonics.entity.security.User;
