@@ -41,7 +41,7 @@ public class AdminEndpoints
 		/* nothing to do here */
 	}
 	
-	private static void checkCredentials(String password, String mfa)
+	private static void checkCredentials(String password, Data mfa)
 	{
 		Provider.Type provider = Registry.of(Provider.class).get(p -> p.type().equals(StringUtils.toLowerCase(Provider.Local.class)));
 		if( provider == null ) throw new HttpException(500, "Security provider unavailable");
@@ -56,7 +56,7 @@ public class AdminEndpoints
 		}
 
 		// the confirmation records the failure, or the success of both factors
-		if( !Manager.of(Security.class).confirm(u, Data.map().put("otp", mfa)) )
+		if( !Manager.of(Security.class).confirm(u, mfa) )
 			throw new HttpException(400, "Invalid multifactor confirmation");
 	}
 	
@@ -72,8 +72,8 @@ public class AdminEndpoints
 			.optional(false)
 			.max(100))
 		.add(new Parameter("mfa")
-			.summary("Multifactor")
-			.description("The multifactor check")
+			.summary("Second factor")
+			.description("The second factor proof of the user, such as its current code.")
 			.format(Parameter.Format.TEXT)
 			.optional(false)
 			.max(100))
@@ -83,7 +83,7 @@ public class AdminEndpoints
 		{
 			String auth = request.content().get("headers").asString("authorization");
 			if( !auth.startsWith("Bearer ") ) throw new HttpException(401, "Unauthorized");
-			checkCredentials(auth.substring(7), data.asString("mfa"));
+			checkCredentials(auth.substring(7), data.get("mfa"));
 			
 			if( Registry.of(User.class).filter(u -> u.hasRole(uniqorn.internal.Globals.ROLE_MANAGER) && !u.hasRole(Role.SUPERADMIN)).size() >= Manager.of(Config.class).get(uniqorn.Api.class, "users").asInt() )
 				throw new HttpException(429, "Maximum number of users reached");
@@ -128,8 +128,8 @@ public class AdminEndpoints
 			.min(3)
 			.max(200))
 		.add(new Parameter("mfa")
-			.summary("Multifactor")
-			.description("The multifactor check")
+			.summary("Second factor")
+			.description("The second factor proof of the user, such as its current code.")
 			.format(Parameter.Format.TEXT)
 			.optional(false)
 			.max(100))
@@ -139,7 +139,7 @@ public class AdminEndpoints
 		{
 			String auth = request.content().get("headers").asString("authorization");
 			if( !auth.startsWith("Bearer ") ) throw new HttpException(401, "Unauthorized");
-			checkCredentials(auth.substring(7), data.asString("mfa"));
+			checkCredentials(auth.substring(7), data.get("mfa"));
 
 			Manager.of(Config.class).set(Security.class, "oidcissuer", "https://" + data.asString("dns"));
 			Manager.of(Snapshot.class).create("auto");
@@ -156,8 +156,8 @@ public class AdminEndpoints
 		.description("Removes all the user data of this instance, its storage and its snapshots, then restarts it empty. "
 			+ "This is a quick sweep: a full clear is a redeployment.")
 		.add(new Parameter("mfa")
-			.summary("Multifactor")
-			.description("The multifactor check")
+			.summary("Second factor")
+			.description("The second factor proof of the user, such as its current code.")
 			.format(Parameter.Format.TEXT)
 			.optional(false)
 			.max(100))
@@ -167,7 +167,7 @@ public class AdminEndpoints
 		{
 			String auth = request.content().get("headers").asString("authorization");
 			if( !auth.startsWith("Bearer ") ) throw new HttpException(401, "Unauthorized");
-			checkCredentials(auth.substring(7), data.asString("mfa"));
+			checkCredentials(auth.substring(7), data.get("mfa"));
 			
 			// fails at once when the root storage is not available, before anything is scheduled
 			Storage.Type root = Constants.rootStorage();

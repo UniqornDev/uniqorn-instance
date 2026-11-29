@@ -90,8 +90,8 @@ public class ManagerEndpoints
 				.rule(Parameter.Rule.BOOLEAN)
 				.optional(false))
 			.add(new Parameter("mfa")
-				.summary("Multifactor")
-				.description("The multifactor check")
+				.summary("Second factor")
+				.description("The second factor proof of the user, such as its current code.")
 				.format(Parameter.Format.TEXT)
 				.optional(false)
 				.max(100))
@@ -99,7 +99,7 @@ public class ManagerEndpoints
 			.<Rest.Type>cast()
 			.process((data, user) ->
 			{
-				if( !Manager.of(Security.class).confirm(user, Data.map().put("otp", data.asString("mfa"))) )
+				if( !Manager.of(Security.class).confirm(user, data.get("mfa")) )
 					throw new HttpException(400, "Invalid multifactor confirmation");
 
 				synchronized(_System.class)
