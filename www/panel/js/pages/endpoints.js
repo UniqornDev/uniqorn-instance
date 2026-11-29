@@ -164,7 +164,7 @@ class EndpointsPage extends Page
 			if( !otp.value ) { Notify.warning(Translator.get('endpoints.safecode.mfa.missing')); return; }
 
 			self.dom.classList.add('wait');
-			Ajax.post('/api/manager/safecode', {data: {value: target, mfa: otp.value}}).then(() =>
+			Ajax.post('/api/manager/safecode', {data: {value: target, mfa: JSON.stringify({code: otp.value})}}).then(() =>
 			{
 				self.dom.classList.remove('wait');
 				if( target )

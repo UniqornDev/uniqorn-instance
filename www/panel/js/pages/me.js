@@ -324,7 +324,7 @@ class AccountPage extends Page
 			{
 				if( index > 0 ) return;
 				var factor = factorSelect ? factorSelect.value : factors[0].id;
-				Ajax.delete('/api/contributor/self/otp', {data: {factor: factor, mfa: otpInput.value}}).then(() =>
+				Ajax.delete('/api/contributor/self/otp', {data: {factor: factor, mfa: JSON.stringify({code: otpInput.value})}}).then(() =>
 				{
 					Notify.success(Translator.get('me.mfa.success'));
 					self.refresh();
@@ -420,7 +420,7 @@ class AccountPage extends Page
 							Notify.warning(Translator.get('me.password.otp.empty'));
 							return;
 						}
-						data.mfa = form.elements['otp'].value;
+						data.mfa = JSON.stringify({code: form.elements['otp'].value});
 					}
 
 					m.dom.classList.add('wait');
