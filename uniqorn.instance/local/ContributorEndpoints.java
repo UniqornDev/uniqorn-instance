@@ -256,13 +256,15 @@ public class ContributorEndpoints
 			.description("This endpoint can be used to reset the OTP of the current user.")
 			.add(new Parameter("otp")
 				.summary("OTP")
-				.description("The current OTP code is required as proof of ownership.")
-				.optional(false)
+				.description("The current OTP code, required as proof of ownership when the user is enrolled.")
+				.optional(true)
 				.format(Parameter.Format.TEXT))
 			.create()
 			.<Rest.Type>cast()
 			.process((data, user) ->
 			{
+				// nothing to opt out of when the user is enrolled nowhere
+				if( !Multifactor.enrolled(user) ) return Data.map().put("success", true);
 				if( !Manager.of(Security.class).confirm(user, data) )
 					throw new HttpException(403, "OTP code mismatch");
 
