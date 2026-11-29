@@ -35,34 +35,45 @@ class AccountPage extends Page
 			Node.section({id: "token_info", classList: 'wait'})
 		);
 
-		// the user is fetched once for the sections that show it
-		this.me(true);
-		this.initInfo();
-		this.initLinks();
+		this.refresh();
 		this.initToken();
 	}
 
 	me(fresh)
 	{
-		if( fresh || !this.user ) this.user = Ajax.get("/api/security/me").then((result) => result.response);
+		if( fresh || !this.user )
+		{
+			var user = Ajax.get("/api/security/me").then((result) => result.response);
+			this.user = user;
+			// a rejected fetch is not kept: the next read fetches again
+			user.catch(() => { if( this.user === user ) this.user = null; });
+		}
 		return this.user;
 	}
 
 	refresh()
 	{
-		this.me(true);
-		this.initInfo();
-		this.initLinks();
+		// the user is fetched once for the sections that show it, and a failure is reported once
+		var user = this.me(true);
+		user.catch((error) =>
+		{
+			if( error.response && error.response.error && error.response.error.message )
+				Notify.error(safeHtml(error.response.error.message));
+			else
+				Notify.error(Translator.get('fetch.error'));
+		});
+		this.initInfo(user);
+		this.initLinks(user);
 	}
 
-	initInfo()
+	initInfo(user)
 	{
 		var self = this;
 		var section = this.dom.querySelector('#user_info');
 		while(section.firstChild) section.firstChild.remove();
 		section.classList.add('wait');
 
-		this.me().then((user) =>
+		user.then((user) =>
 		{
 			section.append(
 				Node.h2(Translator.get('me.info')),
@@ -98,23 +109,26 @@ class AccountPage extends Page
 				])
 			);
 			section.classList.remove('wait');
-		}, (error) =>
-		{
-			if( error.response && error.response.error && error.response.error.message )
-				Notify.error(safeHtml(error.response.error.message));
-			else
-				Notify.error(Translator.get('fetch.error'));
-		});
+		}, () => {}); // the user fetch failure is reported by the caller
 	}
 
-	initLinks()
+	initLinks(user)
 	{
 		var self = this;
 		var section = this.dom.querySelector('#link_info');
 		while(section.firstChild) section.firstChild.remove();
 		section.classList.add('wait');
 
-		Promise.all([this.me(), Ajax.get("/oidc/providers"), Ajax.get("/oidc/local")]).then(([user, available, local]) =>
+		var providers = Promise.all([Ajax.get("/oidc/providers"), Ajax.get("/oidc/local")]);
+		providers.catch((error) =>
+		{
+			if( error.response && error.response.error && error.response.error.message )
+				Notify.error(safeHtml(error.response.error.message));
+			else
+				Notify.error(Translator.get('fetch.error'));
+		});
+
+		Promise.all([user, providers]).then(([user, [available, local]]) =>
 		{
 			var linked = user.providers;
 			// the provider this panel signs in with is its front door: it is neither unlinked nor linked from here
@@ -151,13 +165,7 @@ class AccountPage extends Page
 				))
 			);
 			section.classList.remove('wait');
-		}, (error) =>
-		{
-			if( error.response && error.response.error && error.response.error.message )
-				Notify.error(safeHtml(error.response.error.message));
-			else
-				Notify.error(Translator.get('fetch.error'));
-		});
+		}, () => {}); // each fetch failure is reported once, where it is made
 	}
 
 	link(provider)
@@ -288,14 +296,18 @@ class AccountPage extends Page
 	reset_mfa()
 	{
 		var self = this;
+		// one dialog at a time: a click while it is open, or opening, does nothing
+		if( self.mfaDialog ) return;
+		self.mfaDialog = true;
+		var closed = () => { self.mfaDialog = false; };
+
 		// fetched again on open: a factor may have been enrolled elsewhere meanwhile
 		self.me(true).then((user) =>
 		{
-			self.initInfo();
-			self.initLinks();
 			var factors = user.factors || [];
 			if( factors.length == 0 )
 			{
+				closed();
 				Notify.info(Translator.get('me.mfa.none'));
 				return;
 			}
@@ -312,7 +324,7 @@ class AccountPage extends Page
 			{
 				if( index > 0 ) return;
 				var factor = factorSelect ? factorSelect.value : factors[0].id;
-				Ajax.delete('/api/contributor/self/otp', {data: {factor: factor, otp: otpInput.value}}).then(() =>
+				Ajax.delete('/api/contributor/self/otp', {data: {factor: factor, mfa: otpInput.value}}).then(() =>
 				{
 					Notify.success(Translator.get('me.mfa.success'));
 					self.refresh();
@@ -323,9 +335,10 @@ class AccountPage extends Page
 					else
 						Notify.error(Translator.get('me.mfa.error'));
 				});
-			}, () => {});
+			}, () => {}).then(closed);
 		}, (error) =>
 		{
+			closed();
 			if( error.response && error.response.error && error.response.error.message )
 				Notify.error(safeHtml(error.response.error.message));
 			else
@@ -336,14 +349,18 @@ class AccountPage extends Page
 	reset_password()
 	{
 		var self = this;
+		// one dialog at a time: a click while it is open, or opening, does nothing
+		if( self.passwordDialog ) return;
+		self.passwordDialog = true;
+		var closed = () => { self.passwordDialog = false; };
+
 		// fetched again on open: a factor may have been enrolled elsewhere meanwhile
 		self.me(true).then((user) =>
 		{
-			self.initInfo();
-			self.initLinks();
-			self.password_dialog(!!user.mfa);
+			self.password_dialog(!!user.mfa).then(closed, closed);
 		}, (error) =>
 		{
+			closed();
 			if( error.response && error.response.error && error.response.error.message )
 				Notify.error(safeHtml(error.response.error.message));
 			else
@@ -403,7 +420,7 @@ class AccountPage extends Page
 							Notify.warning(Translator.get('me.password.otp.empty'));
 							return;
 						}
-						data.otp = form.elements['otp'].value;
+						data.mfa = form.elements['otp'].value;
 					}
 
 					m.dom.classList.add('wait');
@@ -425,6 +442,7 @@ class AccountPage extends Page
 				Node.button({click: function(e) { e.preventDefault(); m.ok(); }}, Translator.get('cancel')),
 			])
 		], true);
+		return m;
 	}
 
 	rotateToken(value)
