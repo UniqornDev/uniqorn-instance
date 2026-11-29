@@ -50,6 +50,9 @@ class AccountPage extends Page
 		Ajax.get("/api/security/me").then((result) =>
 		{
 			var user = result.response;
+			// kept for the second factor and password dialogs
+			self.mfa = !!user.mfa;
+			self.factors = user.factors || [];
 			section.append(
 				Node.h2(Translator.get('me.info')),
 				Node.div(Node.div({className: 'detail'}, [
@@ -271,31 +274,74 @@ class AccountPage extends Page
 		});
 	}
 
+	me()
+	{
+		var self = this;
+		if( self.factors ) return Promise.resolve();
+		return Ajax.get("/api/security/me").then((result) =>
+		{
+			self.mfa = !!result.response.mfa;
+			self.factors = result.response.factors || [];
+		});
+	}
+
 	reset_mfa()
 	{
 		var self = this;
-		var otpInput = Node.input({type: 'text', name: 'otp', placeholder: Translator.get('me.mfa.otp'), autocomplete: 'one-time-code'});
-		Modal.confirm([
-			Node.h2(Translator.get('me.mfa.title')),
-			Node.p(Translator.get('me.mfa.confirm')),
-			otpInput
-		], [Translator.get('reset'), Translator.get('cancel')]).then(index =>
+		self.me().then(() =>
 		{
-			if( index > 0 ) return;
-			Ajax.delete('/api/contributor/self/otp', {data: {otp: otpInput.value}}).then(() =>
+			if( self.factors.length == 0 )
 			{
-				Notify.success(Translator.get('me.mfa.success'));
-			}, (error) =>
+				Notify.info(Translator.get('me.mfa.none'));
+				return;
+			}
+
+			var factorSelect = self.factors.length < 2 ? null : Node.select({name: 'factor'}, self.factors.map(f =>
+				Node.option({value: f.id}, safeHtml(f.name || f.type))));
+			var otpInput = Node.input({type: 'text', name: 'otp', placeholder: Translator.get('me.mfa.otp'), autocomplete: 'one-time-code'});
+			Modal.confirm([
+				Node.h2(Translator.get('me.mfa.title')),
+				Node.p(Translator.get('me.mfa.confirm')),
+				factorSelect,
+				otpInput
+			], [Translator.get('reset'), Translator.get('cancel')]).then(index =>
 			{
-				if( error.response && error.response.error && error.response.error.message )
-					Notify.error(safeHtml(error.response.error.message));
-				else
-					Notify.error(Translator.get('me.mfa.error'));
-			});
-		}, () => {});
+				if( index > 0 ) return;
+				var factor = factorSelect ? factorSelect.value : self.factors[0].id;
+				Ajax.delete('/api/contributor/self/otp', {data: {factor: factor, otp: otpInput.value}}).then(() =>
+				{
+					Notify.success(Translator.get('me.mfa.success'));
+					self.initInfo();
+				}, (error) =>
+				{
+					if( error.response && error.response.error && error.response.error.message )
+						Notify.error(safeHtml(error.response.error.message));
+					else
+						Notify.error(Translator.get('me.mfa.error'));
+				});
+			}, () => {});
+		}, (error) =>
+		{
+			if( error.response && error.response.error && error.response.error.message )
+				Notify.error(safeHtml(error.response.error.message));
+			else
+				Notify.error(Translator.get('fetch.error'));
+		});
 	}
 
 	reset_password()
+	{
+		var self = this;
+		self.me().then(() => { self.password_dialog(); }, (error) =>
+		{
+			if( error.response && error.response.error && error.response.error.message )
+				Notify.error(safeHtml(error.response.error.message));
+			else
+				Notify.error(Translator.get('fetch.error'));
+		});
+	}
+
+	password_dialog()
 	{
 		var self = this;
 		var m = Modal.custom([
@@ -305,7 +351,8 @@ class AccountPage extends Page
 			[
 				Node.input({name: 'current', type: 'password', placeholder: Translator.get('me.password.current')}),
 				Node.input({name: 'first', type: 'password', placeholder: Translator.get('me.password.first')}),
-				Node.input({name: 'second', type: 'password', placeholder: Translator.get('me.password.second')})
+				Node.input({name: 'second', type: 'password', placeholder: Translator.get('me.password.second')}),
+				self.mfa ? Node.input({name: 'otp', type: 'text', autocomplete: 'one-time-code', placeholder: Translator.get('me.password.otp')}) : null
 			]),
 			Node.div({className: 'action'},
 			[
@@ -338,8 +385,19 @@ class AccountPage extends Page
 						return;
 					}
 
+					var data = {current_password: form.elements['current'].value, password: form.elements['first'].value};
+					if( self.mfa )
+					{
+						if( !form.elements['otp'].value )
+						{
+							Notify.warning(Translator.get('me.password.otp.empty'));
+							return;
+						}
+						data.otp = form.elements['otp'].value;
+					}
+
 					m.dom.classList.add('wait');
-					Ajax.patch('/api/contributor/self', {data: {current_password: form.elements['current'].value, password: form.elements['first'].value}}).then(() =>
+					Ajax.patch('/api/contributor/self', {data: data}).then(() =>
 					{
 						m.ok();
 						Notify.success(Translator.get('me.password.success'));
