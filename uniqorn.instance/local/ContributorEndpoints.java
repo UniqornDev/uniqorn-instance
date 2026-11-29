@@ -263,7 +263,7 @@ public class ContributorEndpoints
 			.<Rest.Type>cast()
 			.process((data, user) ->
 			{
-				if( !Multifactor.check(user, data) )
+				if( !Manager.of(Security.class).confirm(user, data) )
 					throw new HttpException(403, "OTP code mismatch");
 
 				for( Multifactor.Type m : Registry.of(Multifactor.class) )

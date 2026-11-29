@@ -56,21 +56,9 @@ public class AdminEndpoints
 			throw new HttpException(400, "Invalid credentials");
 		}
 
-		boolean pass = false;
-		for( Multifactor.Type m : Registry.of(Multifactor.class) )
-		{
-			if( m.check(u, Data.map().put("otp", mfa)) )
-			{
-				pass = true;
-				break;
-			}
-		}
-		if( !pass )
-		{
-			Manager.of(Security.class).recordFailedAuthentication(u.id());
+		// the confirmation records the failure, or the success of both factors
+		if( !Manager.of(Security.class).confirm(u, Data.map().put("otp", mfa)) )
 			throw new HttpException(400, "Invalid multifactor confirmation");
-		}
-		Manager.of(Security.class).recordSuccessfulAuthentication(u.id());
 	}
 	
 	private static final Endpoint.Rest.Type account = new Endpoint.Rest() { }

@@ -99,7 +99,7 @@ public class ManagerEndpoints
 			.<Rest.Type>cast()
 			.process((data, user) ->
 			{
-				if( !Multifactor.check(user, Data.map().put("otp", data.asString("mfa"))) )
+				if( !Manager.of(Security.class).confirm(user, Data.map().put("otp", data.asString("mfa"))) )
 					throw new HttpException(400, "Invalid multifactor confirmation");
 
 				synchronized(_System.class)
