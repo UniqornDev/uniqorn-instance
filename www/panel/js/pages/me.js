@@ -449,19 +449,54 @@ class AccountPage extends Page
 	{
 		var self = this;
 		var section = this.dom.querySelector('#token_info');
-		section.classList.add('wait');
 
-		Ajax.patch('/api/security/me/token', {data: {token: value}}).then(() =>
+		// one dialog at a time: a click while it is open, or opening, does nothing
+		if( self.tokenDialog ) return;
+		self.tokenDialog = true;
+		var closed = () => { self.tokenDialog = false; };
+
+		// fetched again: a factor may have been enrolled elsewhere meanwhile, and a user with one gives its proof
+		self.me(true).then((user) =>
 		{
-			Notify.success(Translator.get('me.token.rotate.success'));
-			self.initToken();
+			var proof = !user.mfa ? Promise.resolve(null) : Modal.prompt(
+				Node.h2(Translator.get('me.token.rotate')),
+				Node.form({className: 'labeled'}, [
+					Node.label(Translator.get('me.token.otp')),
+					Node.input({type: 'text', name: 'otp', autocomplete: 'one-time-code'})
+				])
+			).then(form => form.otp.value);
+
+			proof.then((otp) =>
+			{
+				closed();
+				if( otp === '' )
+				{
+					Notify.warning(Translator.get('me.token.otp.empty'));
+					return;
+				}
+				var data = {token: value};
+				if( otp !== null ) data.mfa = JSON.stringify({code: otp});
+				section.classList.add('wait');
+				Ajax.patch('/api/security/me/token', {data: data}).then(() =>
+				{
+					Notify.success(Translator.get('me.token.rotate.success'));
+					self.initToken();
+				}, (error) =>
+				{
+					if( error.response && error.response.error && error.response.error.message )
+						Notify.error(safeHtml(error.response.error.message));
+					else
+						Notify.error(Translator.get('me.token.rotate.error'));
+					section.classList.remove('wait');
+				});
+			}, closed);
 		}, (error) =>
 		{
+			closed();
 			if( error.response && error.response.error && error.response.error.message )
 				Notify.error(safeHtml(error.response.error.message));
 			else
-				Notify.error(Translator.get('me.token.rotate.error'));
-			section.classList.remove('wait');
+				Notify.error(Translator.get('fetch.error'));
 		});
 	}
 
@@ -490,34 +525,60 @@ class AccountPage extends Page
 		var self = this;
 		var section = this.dom.querySelector('#token_info');
 
-		Modal.prompt(
-			Node.h2(Translator.get('me.token.create')),
-			Node.form({className: 'labeled'}, [
-				Node.label(Translator.get('me.token.scope')),
-				Node.select({name: 'scope'}, [
-					Node.option({value: 'git'}, "git"),
-					Node.option({value: 'api'}, "api"),
-					Node.option({value: 'mcp'}, "mcp"),
-				]),
-				Node.label(Translator.get('me.token.validity')),
-				Node.input({type: 'number', name: 'validity', min: 0, max: 8760, step: 24, value: 1})
-			])
-		).then(form =>
+		// one dialog at a time: a click while it is open, or opening, does nothing
+		if( self.tokenDialog ) return;
+		self.tokenDialog = true;
+		var closed = () => { self.tokenDialog = false; };
+
+		// fetched again: a factor may have been enrolled elsewhere meanwhile, and a user with one gives its proof
+		self.me(true).then((user) =>
 		{
-			section.classList.add('wait');
-			Ajax.post('/api/security/me/token', {data: {validity: parseInt(form.validity.value)*3600000, scopes: JSON.stringify(['topic', 'http', form.scope.value])}}).then(() =>
+			Modal.prompt(
+				Node.h2(Translator.get('me.token.create')),
+				Node.form({className: 'labeled'}, [
+					Node.label(Translator.get('me.token.scope')),
+					Node.select({name: 'scope'}, [
+						Node.option({value: 'git'}, "git"),
+						Node.option({value: 'api'}, "api"),
+						Node.option({value: 'mcp'}, "mcp"),
+					]),
+					Node.label(Translator.get('me.token.validity')),
+					Node.input({type: 'number', name: 'validity', min: 0, max: 8760, step: 24, value: 1}),
+					user.mfa ? Node.label(Translator.get('me.token.otp')) : null,
+					user.mfa ? Node.input({type: 'text', name: 'otp', autocomplete: 'one-time-code'}) : null
+				])
+			).then(form =>
 			{
-				Notify.success(Translator.get('me.token.create.success'));
-				self.initToken();
-			}, (error) =>
-			{
-				if( error.response && error.response.error && error.response.error.message )
-					Notify.error(safeHtml(error.response.error.message));
-				else
-					Notify.error(Translator.get('me.token.create.error'));
-				section.classList.remove('wait');
-			});
-		}, () => {});
+				closed();
+				if( user.mfa && !form.otp.value )
+				{
+					Notify.warning(Translator.get('me.token.otp.empty'));
+					return;
+				}
+				var data = {validity: parseInt(form.validity.value)*3600000, scopes: JSON.stringify(['topic', 'http', form.scope.value])};
+				if( user.mfa ) data.mfa = JSON.stringify({code: form.otp.value});
+				section.classList.add('wait');
+				Ajax.post('/api/security/me/token', {data: data}).then(() =>
+				{
+					Notify.success(Translator.get('me.token.create.success'));
+					self.initToken();
+				}, (error) =>
+				{
+					if( error.response && error.response.error && error.response.error.message )
+						Notify.error(safeHtml(error.response.error.message));
+					else
+						Notify.error(Translator.get('me.token.create.error'));
+					section.classList.remove('wait');
+				});
+			}, closed);
+		}, (error) =>
+		{
+			closed();
+			if( error.response && error.response.error && error.response.error.message )
+				Notify.error(safeHtml(error.response.error.message));
+			else
+				Notify.error(Translator.get('fetch.error'));
+		});
 	}
 }
 

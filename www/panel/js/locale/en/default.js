@@ -276,6 +276,8 @@ export default {
 	'me.token.create': "New Token",
 	'me.token.scope': "Special grant",
 	'me.token.validity': "Hours of validity",
+	'me.token.otp': "Current OTP code",
+	'me.token.otp.empty': "OTP code is required",
 	'me.token.validuntil': "Valid until: <em>{}</em>",
 	'me.token.permanent': "Valid forever",
 	
