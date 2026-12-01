@@ -292,13 +292,13 @@ public class ContributorEndpoints
 				// nothing to opt out of when the user is not enrolled with it; the proof of any factor of the user proves the ownership
 				if( !factor.enrolled(user) ) return Data.map().put("success", true);
 				if( !Manager.of(Security.class).confirm(user, data.get("mfa")) )
-					throw new HttpException(403, "OTP code mismatch");
+					throw new HttpException(403, "Second factor proof mismatch");
 
 				factor.forget(user);
 
 				return Data.map().put("success", true);
 			})
-			.url(ROOT + "/self/otp")
+			.url(ROOT + "/self/mfa")
 			.method("DELETE")
 			;
 	}

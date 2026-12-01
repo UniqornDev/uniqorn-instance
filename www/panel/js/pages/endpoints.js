@@ -152,19 +152,19 @@ class EndpointsPage extends Page
 		var self = this;
 		var target = !currentSafe; // new value: true = safe (restricted), false = unsafe
 
-		var otp = Node.input({type: 'text', name: 'otp', placeholder: Translator.get('endpoints.safecode.mfa'), autocomplete: 'one-time-code'});
+		var mfa = Node.input({type: 'text', name: 'mfa', placeholder: Translator.get('endpoints.safecode.mfa'), autocomplete: 'one-time-code'});
 		Modal.confirm([
 			Node.h2(Translator.get('endpoints.safecode.title')),
 			Node.p(Translator.get(target ? 'endpoints.safecode.enable.confirm' : 'endpoints.safecode.disable.confirm')),
 			Node.p(Node.a({href: 'https://uniqorn.dev/doc#start-restrict', target: '_blank', rel: 'noopener'}, Translator.get('endpoints.safecode.doc'))),
-			otp
+			mfa
 		], [Translator.get('endpoints.safecode.apply'), Translator.get('cancel')]).then(index =>
 		{
 			if( index > 0 ) return;
-			if( !otp.value ) { Notify.warning(Translator.get('endpoints.safecode.mfa.missing')); return; }
+			if( !mfa.value ) { Notify.warning(Translator.get('endpoints.safecode.mfa.missing')); return; }
 
 			self.dom.classList.add('wait');
-			Ajax.post('/api/manager/safecode', {data: {value: target, mfa: JSON.stringify({code: otp.value})}}).then(() =>
+			Ajax.post('/api/manager/safecode', {data: {value: target, mfa: JSON.stringify({code: mfa.value})}}).then(() =>
 			{
 				self.dom.classList.remove('wait');
 				if( target )

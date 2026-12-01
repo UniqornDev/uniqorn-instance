@@ -315,18 +315,18 @@ class AccountPage extends Page
 
 			var factorSelect = factors.length < 2 ? null : Node.select({name: 'factor'}, factors.map(f =>
 				Node.option({value: f.id}, safeHtml(f.name || f.type))));
-			var otpInput = Node.input({type: 'text', name: 'otp', placeholder: Translator.get('me.mfa.otp'), autocomplete: 'one-time-code'});
+			var mfaInput = Node.input({type: 'text', name: 'mfa', placeholder: Translator.get('me.mfa.code'), autocomplete: 'one-time-code'});
 			Modal.confirm([
 				Node.h2(Translator.get('me.mfa.title')),
 				Node.p(Translator.get('me.mfa.confirm')),
 				factorSelect,
-				otpInput
+				mfaInput
 			], [Translator.get('reset'), Translator.get('cancel')]).then(index =>
 			{
 				if( index > 0 ) return;
 				var factor = factorSelect ? factorSelect.value : factors[0].id;
 				// the dialog guard is freed once the removal answers: a click meanwhile would list the factors it removes
-				return Ajax.delete('/api/contributor/self/otp', {data: {factor: factor, mfa: JSON.stringify({code: otpInput.value})}}).then(() =>
+				return Ajax.delete('/api/contributor/self/mfa', {data: {factor: factor, mfa: JSON.stringify({code: mfaInput.value})}}).then(() =>
 				{
 					Notify.success(Translator.get('me.mfa.success'));
 					self.refresh();
@@ -381,7 +381,7 @@ class AccountPage extends Page
 				Node.input({name: 'current', type: 'password', placeholder: Translator.get('me.password.current')}),
 				Node.input({name: 'first', type: 'password', placeholder: Translator.get('me.password.first')}),
 				Node.input({name: 'second', type: 'password', placeholder: Translator.get('me.password.second')}),
-				mfa ? Node.input({name: 'otp', type: 'text', autocomplete: 'one-time-code', placeholder: Translator.get('me.password.otp')}) : null
+				mfa ? Node.input({name: 'mfa', type: 'text', autocomplete: 'one-time-code', placeholder: Translator.get('me.password.mfa')}) : null
 			]),
 			Node.div({className: 'action'},
 			[
@@ -417,12 +417,12 @@ class AccountPage extends Page
 					var data = {current_password: form.elements['current'].value, password: form.elements['first'].value};
 					if( mfa )
 					{
-						if( !form.elements['otp'].value )
+						if( !form.elements['mfa'].value )
 						{
-							Notify.warning(Translator.get('me.password.otp.empty'));
+							Notify.warning(Translator.get('me.password.mfa.empty'));
 							return;
 						}
-						data.mfa = JSON.stringify({code: form.elements['otp'].value});
+						data.mfa = JSON.stringify({code: form.elements['mfa'].value});
 					}
 
 					m.dom.classList.add('wait');
@@ -463,21 +463,21 @@ class AccountPage extends Page
 			var proof = !user.mfa ? Promise.resolve(null) : Modal.prompt(
 				Node.h2(Translator.get('me.token.rotate')),
 				Node.form({className: 'labeled'}, [
-					Node.label(Translator.get('me.token.otp')),
-					Node.input({type: 'text', name: 'otp', autocomplete: 'one-time-code'})
+					Node.label(Translator.get('me.token.mfa')),
+					Node.input({type: 'text', name: 'mfa', autocomplete: 'one-time-code'})
 				])
-			).then(form => form.otp.value);
+			).then(form => form.mfa.value);
 
-			proof.then((otp) =>
+			proof.then((code) =>
 			{
 				closed();
-				if( otp === '' )
+				if( code === '' )
 				{
-					Notify.warning(Translator.get('me.token.otp.empty'));
+					Notify.warning(Translator.get('me.token.mfa.empty'));
 					return;
 				}
 				var data = {token: value};
-				if( otp !== null ) data.mfa = JSON.stringify({code: otp});
+				if( code !== null ) data.mfa = JSON.stringify({code: code});
 				section.classList.add('wait');
 				Ajax.patch('/api/security/me/token', {data: data}).then(() =>
 				{
@@ -546,19 +546,19 @@ class AccountPage extends Page
 					]),
 					Node.label(Translator.get('me.token.validity')),
 					Node.input({type: 'number', name: 'validity', min: 0, max: 8760, step: 24, value: 1}),
-					user.mfa ? Node.label(Translator.get('me.token.otp')) : null,
-					user.mfa ? Node.input({type: 'text', name: 'otp', autocomplete: 'one-time-code'}) : null
+					user.mfa ? Node.label(Translator.get('me.token.mfa')) : null,
+					user.mfa ? Node.input({type: 'text', name: 'mfa', autocomplete: 'one-time-code'}) : null
 				])
 			).then(form =>
 			{
 				closed();
-				if( user.mfa && !form.otp.value )
+				if( user.mfa && !form.mfa.value )
 				{
-					Notify.warning(Translator.get('me.token.otp.empty'));
+					Notify.warning(Translator.get('me.token.mfa.empty'));
 					return;
 				}
 				var data = {validity: parseInt(form.validity.value)*3600000, scopes: JSON.stringify(['topic', 'http', form.scope.value])};
-				if( user.mfa ) data.mfa = JSON.stringify({code: form.otp.value});
+				if( user.mfa ) data.mfa = JSON.stringify({code: form.mfa.value});
 				section.classList.add('wait');
 				Ajax.post('/api/security/me/token', {data: data}).then(() =>
 				{

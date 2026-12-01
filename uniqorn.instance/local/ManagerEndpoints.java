@@ -760,7 +760,7 @@ public class ManagerEndpoints
 		private static final Endpoint.Rest.Type userReset = new Endpoint.Rest() { }
 			.template()
 			.summary("Password reset")
-			.description("This endpoint performs a password reset and OTP reset on the target user. All user tokens are invalidated.")
+			.description("This endpoint performs a password reset and second factor reset on the target user. All user tokens are invalidated.")
 			.add(new Parameter("id")
 				.summary("Id")
 				.description("The user id")
@@ -792,7 +792,7 @@ public class ManagerEndpoints
 					// invalidate all tokens
 					Manager.of(Security.class).clearTokens(user);
 					
-					// remove OTP
+					// remove the second factors
 					for( Multifactor.Type m : Registry.of(Multifactor.class) )
 						m.forget(user);
 					
