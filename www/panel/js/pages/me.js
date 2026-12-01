@@ -109,7 +109,7 @@ class AccountPage extends Page
 				])
 			);
 			section.classList.remove('wait');
-		}, () => {}); // the user fetch failure is reported by the caller
+		}, () => { section.classList.remove('wait'); }); // the user fetch failure is reported by the caller
 	}
 
 	initLinks(user)
@@ -165,7 +165,7 @@ class AccountPage extends Page
 				))
 			);
 			section.classList.remove('wait');
-		}, () => {}); // each fetch failure is reported once, where it is made
+		}, () => { section.classList.remove('wait'); }); // each fetch failure is reported once, where it is made
 	}
 
 	link(provider)
@@ -275,6 +275,7 @@ class AccountPage extends Page
 				Notify.error(safeHtml(error.response.error.message));
 			else
 				Notify.error(Translator.get('fetch.error'));
+			section.classList.remove('wait');
 		});
 	}
 
@@ -324,7 +325,8 @@ class AccountPage extends Page
 			{
 				if( index > 0 ) return;
 				var factor = factorSelect ? factorSelect.value : factors[0].id;
-				Ajax.delete('/api/contributor/self/otp', {data: {factor: factor, mfa: JSON.stringify({code: otpInput.value})}}).then(() =>
+				// the dialog guard is freed once the removal answers: a click meanwhile would list the factors it removes
+				return Ajax.delete('/api/contributor/self/otp', {data: {factor: factor, mfa: JSON.stringify({code: otpInput.value})}}).then(() =>
 				{
 					Notify.success(Translator.get('me.mfa.success'));
 					self.refresh();
