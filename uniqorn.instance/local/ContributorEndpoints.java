@@ -55,6 +55,11 @@ import aeonics.git.Operations;
 public class ContributorEndpoints
 {
 	static final String ROOT = "/api/contributor";
+	
+	/**
+	 * The number of most recent versions of an endpoint the panel lists and reads: a git client reads the whole history
+	 */
+	static final int VERSIONS = 10;
 
 	private ContributorEndpoints() { /* no instances */ }
 	
@@ -925,7 +930,7 @@ public class ContributorEndpoints
 		private static final Endpoint.Rest.Type endpointDetails = new Endpoint.Rest() { }
 			.template()
 			.summary("Fetch endpoint")
-			.description("This endpoint fetches the details of an endpoint")
+			.description("This endpoint fetches the details of an endpoint, with its most recent versions, newest first")
 			.add(new Parameter("id")
 				.summary("Id")
 				.description("The endpoint id")
@@ -971,7 +976,7 @@ public class ContributorEndpoints
 				}
 				
 				Data versions = Data.list();
-				Bare.history(repo.store(), repo.root(), null, e.valueOf("path").asString()).forEach((h) ->
+				Bare.history(repo.store(), repo.root(), null, e.valueOf("path").asString(), VERSIONS).forEach((h) ->
 				{
 					versions.add(Data.map()
 						.put("author", h.a)
@@ -1002,7 +1007,7 @@ public class ContributorEndpoints
 		private static final Endpoint.Rest.Type versionList = new Endpoint.Rest() { }
 			.template()
 			.summary("List versions")
-			.description("This endpoint lists all versions of an endpoint")
+			.description("This endpoint lists the most recent versions of an endpoint, newest first. Older versions are read with a git client.")
 			.add(new Parameter("endpoint")
 				.summary("Endpoint")
 				.description("The endpoint id")
@@ -1018,7 +1023,7 @@ public class ContributorEndpoints
 				
 				Data versions = Data.list();
 				GitRepo.Type repo = repo();
-				Bare.history(repo.store(), repo.root(), null, e.valueOf("path").asString()).forEach((h) ->
+				Bare.history(repo.store(), repo.root(), null, e.valueOf("path").asString(), VERSIONS).forEach((h) ->
 				{
 					versions.add(Data.map()
 						.put("author", h.a)
@@ -1037,7 +1042,7 @@ public class ContributorEndpoints
 		private static final Endpoint.Rest.Type versionDetail = new Endpoint.Rest() { }
 			.template()
 			.summary("Fetch versions")
-			.description("This endpoint returns the code of a version")
+			.description("This endpoint returns the code of one of the versions the version list of an endpoint gives.")
 			.add(new Parameter("id")
 				.summary("Id")
 				.description("The version id")
@@ -1059,7 +1064,7 @@ public class ContributorEndpoints
 				
 				Quadruple<String, Long, String, String> version = null;
 				GitRepo.Type repo = repo();
-				for( Quadruple<String, Long, String, String> h : Bare.history(repo.store(), repo.root(), null, e.valueOf("path").asString()) )
+				for( Quadruple<String, Long, String, String> h : Bare.history(repo.store(), repo.root(), null, e.valueOf("path").asString(), VERSIONS) )
 				{
 					if( h.d.equals(data.asString("id")) )
 					{
