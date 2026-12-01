@@ -77,7 +77,7 @@ public class AdminEndpoints
 			.format(Parameter.Format.JSON)
 			.rule(Parameter.Rule.JSON_MAP)
 			.optional(false)
-			.max(100))
+			.max(4096))
 		.create()
 		.<Rest.Type>cast()
 		.process((data, user, request) ->
@@ -134,7 +134,7 @@ public class AdminEndpoints
 			.format(Parameter.Format.JSON)
 			.rule(Parameter.Rule.JSON_MAP)
 			.optional(false)
-			.max(100))
+			.max(4096))
 		.create()
 		.<Rest.Type>cast()
 		.process((data, user, request) ->
@@ -163,7 +163,7 @@ public class AdminEndpoints
 			.format(Parameter.Format.JSON)
 			.rule(Parameter.Rule.JSON_MAP)
 			.optional(false)
-			.max(100))
+			.max(4096))
 		.create()
 		.<Rest.Type>cast()
 		.process((data, user, request) ->
