@@ -375,7 +375,7 @@ export function open(storages, databases)
 			content.classList.remove('wait');
 			var errors = results.filter(function(r) { return r !== null; });
 			if( errors.length < results.length ) Notify.success(Translator.get('explorer.upload.success'));
-			errors.filter(function(e, i) { return errors.indexOf(e) === i; }).forEach(function(e) { Notify.error(e); });
+			errors.filter(function(e, i) { return errors.findIndex(function(x) { return String(x) === String(e); }) === i; }).forEach(function(e) { Notify.error(e); });
 			refresh();
 		});
 	}

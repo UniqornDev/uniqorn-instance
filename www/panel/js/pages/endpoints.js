@@ -83,7 +83,7 @@ class EndpointsPage extends Page
 						(!e.enabled?' disabled':'')},
 					[
 						Node.span({className: 'method ' + (['GET', 'POST', 'PUT', 'DELETE', 'PATCH'].includes(e.method)?e.method:'OTHER')}, e.method||'-'),
-						Node.span(result.response.prefix + w.prefix + (e.path ? e.path : String(Translator.get('endpoints.nopath')))),
+						Node.span(e.path ? result.response.prefix + w.prefix + e.path : [result.response.prefix + w.prefix, Translator.get('endpoints.nopath')]),
 						Node.div({className: 'small_action'},
 						[
 							Node.span({className: 'icon', click: function()

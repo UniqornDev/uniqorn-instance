@@ -210,7 +210,7 @@ class LoginPage extends Page
 				);
 			}
 			else
-				div.append(Translator.get("login.required"));
+				Node.append(div, [Translator.get("login.required")]);
 						
 			div.append(
 				Node.label({className: 'remember'}, [
