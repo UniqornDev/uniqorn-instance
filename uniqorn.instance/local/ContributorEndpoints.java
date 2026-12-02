@@ -96,7 +96,7 @@ public class ContributorEndpoints
 	 * Normalizes a storage path sent by the caller
 	 * @param path the path, as received
 	 * @return the normalized path
-	 * @throws HttpException 400 if the path holds a control or a format character
+	 * @throws HttpException 400 if the path holds a character that is not printable text
 	 */
 	private static String storagePath(String path)
 	{
@@ -117,8 +117,11 @@ public class ContributorEndpoints
 	private static String location(String kind, String name, String extension)
 	{
 		if( name == null || name.isEmpty() || name.length() > 50 || name.equals(".") || name.equals("..")
-			|| name.codePoints().anyMatch(c -> c == '/' || c == '\\' || c == '?' || Character.isISOControl(c) || Character.getType(c) == Character.FORMAT) )
-			throw new HttpException(400, "Invalid name: at most 50 characters, '/', '\\', '?', control and format characters and the names '.' and '..' are not allowed");
+			|| name.codePoints().anyMatch(c -> c == '/' || c == '\\' || c == '?') )
+			throw new HttpException(400, "Invalid name: at most 50 characters, '/', '\\', '?' and the names '.' and '..' are not allowed");
+		// the characters a storage path refuses are refused in a name too
+		try { Storage.normalize(name); }
+		catch(IllegalArgumentException e) { throw new HttpException(400, "Invalid name: characters that are not printable text are not allowed"); }
 		return Manager.of(Config.class).get(Api.class, "rootstorage").asString() + "/" + Manager.of(Config.class).get(Api.class, "storage").asString()
 			+ "/" + kind + "/" + name + extension;
 	}
