@@ -1,5 +1,5 @@
 import { Page, Node, Ajax, Translator, Notify, Modal } from 'core';
-import { css, safeHtml } from 'core';
+import { css } from 'core';
 css('apps');
 
 class AppsPage extends Page
@@ -51,7 +51,7 @@ class AppsPage extends Page
 						: Node.ol(list.map(a => Node.li({dataset: {client_id: a.client_id, name: a.name, redirect_uri: a.redirect_uri}},
 						[
 							Node.h3([
-								Node.span(safeHtml(a.name || a.client_id)),
+								Node.span(a.name || a.client_id),
 								Node.div({className: 'small_action'},
 								[
 									Node.span({className: 'icon', click: function()
@@ -67,11 +67,11 @@ class AppsPage extends Page
 							]),
 							Node.p([
 								Node.span({className: 'title'}, Translator.get('apps.client_id')),
-								Node.code(safeHtml(a.client_id))
+								Node.code(a.client_id)
 							]),
 							Node.p([
 								Node.span({className: 'title'}, Translator.get('apps.redirect')),
-								Node.span(safeHtml(a.redirect_uri))
+								Node.span(a.redirect_uri)
 							])
 						])))
 				])
@@ -80,7 +80,7 @@ class AppsPage extends Page
 		}, (error) =>
 		{
 			if( error.response && error.response.error && error.response.error.message )
-				Notify.error(safeHtml(error.response.error.message));
+				Notify.error(error.response.error.message);
 			else
 				Notify.error(Translator.get('fetch.error'));
 			self.dom.classList.remove('wait');
@@ -149,7 +149,7 @@ class AppsPage extends Page
 			{
 				self.dom.classList.remove('wait');
 				if( error.response && error.response.error && error.response.error.message )
-					Notify.error(safeHtml(error.response.error.message));
+					Notify.error(error.response.error.message);
 				else
 					Notify.error(Translator.get('apps.add.error'));
 			});
@@ -177,7 +177,7 @@ class AppsPage extends Page
 			{
 				self.dom.classList.remove('wait');
 				if( error.response && error.response.error && error.response.error.message )
-					Notify.error(safeHtml(error.response.error.message));
+					Notify.error(error.response.error.message);
 				else
 					Notify.error(Translator.get('apps.delete.error'));
 			});

@@ -1,5 +1,5 @@
 import { Page, Node, Ajax, Translator, Notify, Modal } from 'core';
-import { css, safeHtml } from 'core';
+import { css } from 'core';
 import { startLink } from '../signin.js';
 css('me');
 
@@ -58,7 +58,7 @@ class AccountPage extends Page
 		user.catch((error) =>
 		{
 			if( error.response && error.response.error && error.response.error.message )
-				Notify.error(safeHtml(error.response.error.message));
+				Notify.error(error.response.error.message);
 			else
 				Notify.error(Translator.get('fetch.error'));
 		});
@@ -80,11 +80,11 @@ class AccountPage extends Page
 				Node.div(Node.div({className: 'detail'}, [
 					Node.p([
 						Node.span({className: 'title'}, Translator.get('me.info.login')),
-						Node.span({className: 'value'}, safeHtml(user.login))
+						Node.span({className: 'value'}, user.login)
 					]),
 					Node.p([
 						Node.span({className: 'title'}, Translator.get('me.info.name')),
-						Node.span({className: 'text'}, safeHtml(user.name))
+						Node.span({className: 'text'}, user.name)
 					]),
 					Node.p([
 						Node.span({className: 'title'}, Translator.get('me.info.mfa')),
@@ -123,7 +123,7 @@ class AccountPage extends Page
 		providers.catch((error) =>
 		{
 			if( error.response && error.response.error && error.response.error.message )
-				Notify.error(safeHtml(error.response.error.message));
+				Notify.error(error.response.error.message);
 			else
 				Notify.error(Translator.get('fetch.error'));
 		});
@@ -141,7 +141,7 @@ class AccountPage extends Page
 				Node.p(Translator.get('me.links.explain')),
 				Node.div(Node.div({className: 'detail'}, linked.map(p =>
 					Node.p([
-						Node.span({className: 'title'}, safeHtml(p.name)),
+						Node.span({className: 'title'}, p.name),
 						Node.span({className: 'value'}, [
 							Node.span({className: 'tag'},
 								p.type == 'local' ? Translator.get('me.link.type.local') :
@@ -161,7 +161,7 @@ class AccountPage extends Page
 				Node.div({className: 'action'}, linkable.map(p =>
 					Node.button({className: 'raised', click: (e) => { e.preventDefault(); self.link(p); }}, [
 						Node.span({className: 'icon'}, 'add_link'),
-						Node.span(Translator.get('me.link.add', safeHtml(p.name)))])
+						Node.span(Translator.get('me.link.add', p.name))])
 				))
 			);
 			section.classList.remove('wait');
@@ -180,7 +180,7 @@ class AccountPage extends Page
 		}, (error) =>
 		{
 			if( error.response && error.response.error && error.response.error.message )
-				Notify.error(safeHtml(error.response.error.message));
+				Notify.error(error.response.error.message);
 			else
 				Notify.error(Translator.get('me.link.error'));
 			section.classList.remove('wait');
@@ -192,7 +192,7 @@ class AccountPage extends Page
 		var self = this;
 		var section = this.dom.querySelector('#link_info');
 
-		Modal.confirm(Translator.get('me.unlink.confirm', safeHtml(provider.name)), [Translator.get('me.unlink'), Translator.get('cancel')]).then(index =>
+		Modal.confirm(Translator.get('me.unlink.confirm', provider.name), [Translator.get('me.unlink'), Translator.get('cancel')]).then(index =>
 		{
 			if( index > 0 ) return;
 			section.classList.add('wait');
@@ -203,7 +203,7 @@ class AccountPage extends Page
 			}, (error) =>
 			{
 				if( error.response && error.response.error && error.response.error.message )
-					Notify.error(safeHtml(error.response.error.message));
+					Notify.error(error.response.error.message);
 				else
 					Notify.error(Translator.get('me.unlink.error'));
 				section.classList.remove('wait');
@@ -239,9 +239,9 @@ class AccountPage extends Page
 				Node.p(Translator.get('me.tokens.explain')),
 				Node.div(Node.div({className: 'detail'}, tokens.map(t =>
 					Node.p([
-						Node.span({className: 'title'}, safeHtml(t.value.substring(0, 10) + '...')),
+						Node.span({className: 'title'}, (t.value.substring(0, 10) + '...')),
 						Node.span({className: 'value', dataset: {value: t.value}}, [
-							t.scopes.map(s => Node.span({className: 'tag'}, safeHtml(s))),
+							t.scopes.map(s => Node.span({className: 'tag'}, s)),
 							Node.span({className: 'icon', dataset: {tooltip: Translator.get('me.token.copy'), value: t.value}, click: function()
 							{
 								navigator.clipboard.writeText(this.parentNode.dataset.value);
@@ -272,7 +272,7 @@ class AccountPage extends Page
 		}, (error) =>
 		{
 			if( error.response && error.response.error && error.response.error.message )
-				Notify.error(safeHtml(error.response.error.message));
+				Notify.error(error.response.error.message);
 			else
 				Notify.error(Translator.get('fetch.error'));
 			section.classList.remove('wait');
@@ -288,7 +288,7 @@ class AccountPage extends Page
 		}, (error) =>
 		{
 			if( error.response && error.response.error && error.response.error.message )
-				Notify.error(safeHtml(error.response.error.message));
+				Notify.error(error.response.error.message);
 			else
 				Notify.error(Translator.get('fetch.error'));
 		});
@@ -314,7 +314,7 @@ class AccountPage extends Page
 			}
 
 			var factorSelect = factors.length < 2 ? null : Node.select({name: 'factor'}, factors.map(f =>
-				Node.option({value: f.id}, safeHtml(f.name || f.type))));
+				Node.option({value: f.id}, (f.name || f.type))));
 			var mfaInput = Node.input({type: 'text', name: 'mfa', placeholder: Translator.get('me.mfa.code'), autocomplete: 'one-time-code'});
 			Modal.confirm([
 				Node.h2(Translator.get('me.mfa.title')),
@@ -333,7 +333,7 @@ class AccountPage extends Page
 				}, (error) =>
 				{
 					if( error.response && error.response.error && error.response.error.message )
-						Notify.error(safeHtml(error.response.error.message));
+						Notify.error(error.response.error.message);
 					else
 						Notify.error(Translator.get('me.mfa.error'));
 				});
@@ -342,7 +342,7 @@ class AccountPage extends Page
 		{
 			closed();
 			if( error.response && error.response.error && error.response.error.message )
-				Notify.error(safeHtml(error.response.error.message));
+				Notify.error(error.response.error.message);
 			else
 				Notify.error(Translator.get('fetch.error'));
 		});
@@ -364,7 +364,7 @@ class AccountPage extends Page
 		{
 			closed();
 			if( error.response && error.response.error && error.response.error.message )
-				Notify.error(safeHtml(error.response.error.message));
+				Notify.error(error.response.error.message);
 			else
 				Notify.error(Translator.get('fetch.error'));
 		});
@@ -435,7 +435,7 @@ class AccountPage extends Page
 					}, (error) =>
 					{
 						if( error.response && error.response.error && error.response.error.message )
-							Notify.error(safeHtml(error.response.error.message));
+							Notify.error(error.response.error.message);
 						else
 							Notify.error(Translator.get('me.password.error'));
 						m.dom.classList.remove('wait');
@@ -486,7 +486,7 @@ class AccountPage extends Page
 				}, (error) =>
 				{
 					if( error.response && error.response.error && error.response.error.message )
-						Notify.error(safeHtml(error.response.error.message));
+						Notify.error(error.response.error.message);
 					else
 						Notify.error(Translator.get('me.token.rotate.error'));
 					section.classList.remove('wait');
@@ -496,7 +496,7 @@ class AccountPage extends Page
 		{
 			closed();
 			if( error.response && error.response.error && error.response.error.message )
-				Notify.error(safeHtml(error.response.error.message));
+				Notify.error(error.response.error.message);
 			else
 				Notify.error(Translator.get('fetch.error'));
 		});
@@ -515,7 +515,7 @@ class AccountPage extends Page
 		}, (error) =>
 		{
 			if( error.response && error.response.error && error.response.error.message )
-				Notify.error(safeHtml(error.response.error.message));
+				Notify.error(error.response.error.message);
 			else
 				Notify.error(Translator.get('me.token.delete.error'));
 			section.classList.remove('wait');
@@ -567,7 +567,7 @@ class AccountPage extends Page
 				}, (error) =>
 				{
 					if( error.response && error.response.error && error.response.error.message )
-						Notify.error(safeHtml(error.response.error.message));
+						Notify.error(error.response.error.message);
 					else
 						Notify.error(Translator.get('me.token.create.error'));
 					section.classList.remove('wait');
@@ -577,7 +577,7 @@ class AccountPage extends Page
 		{
 			closed();
 			if( error.response && error.response.error && error.response.error.message )
-				Notify.error(safeHtml(error.response.error.message));
+				Notify.error(error.response.error.message);
 			else
 				Notify.error(Translator.get('fetch.error'));
 		});

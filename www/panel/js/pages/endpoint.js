@@ -1,5 +1,5 @@
 import { Page, Node, Ajax, Translator, Notify, Modal } from 'core';
-import { css, safeHtml, urlValue } from 'core';
+import { css, urlValue } from 'core';
 css('endpoint');
 
 class EndpointPage extends Page
@@ -61,23 +61,23 @@ class EndpointPage extends Page
 					Node.div(Node.div({className: 'detail'}, [
 						Node.p([
 							Node.span({className: 'title'}, Translator.get('endpoint.summary')),
-							Node.span({className: 'text'}, safeHtml(result.response.summary)||Translator.get('endpoint.empty'))
+							Node.span({className: 'text'}, result.response.summary||Translator.get('endpoint.empty'))
 						]),
 						Node.p([
 							Node.span({className: 'title'}, Translator.get('endpoint.description')),
-							Node.span({className: 'text'}, safeHtml(result.response.description)||Translator.get('endpoint.empty'))
+							Node.span({className: 'text'}, result.response.description||Translator.get('endpoint.empty'))
 						]),
 						Node.p([
 							Node.span({className: 'title'}, Translator.get('endpoint.returns')),
-							Node.span({className: 'text'}, safeHtml(result.response.returns)||Translator.get('endpoint.empty'))
+							Node.span({className: 'text'}, result.response.returns||Translator.get('endpoint.empty'))
 						]),
 						Node.p([
 							Node.span({className: 'title'}, Translator.get('endpoint.parameters')),
 							Object.keys(result.response.parameters).length == 0 ? Translator.get('endpoint.no_parameters') :
 							Node.div(
 								Object.entries(result.response.parameters).map(([name, description]) => Node.p({className: 'param'}, [
-									Node.span({className: 'tag'}, safeHtml(name)),
-									Node.span(safeHtml(description)||Translator.get('endpoint.empty'))
+									Node.span({className: 'tag'}, name),
+									Node.span(description||Translator.get('endpoint.empty'))
 								]))
 							)
 						])
@@ -108,7 +108,7 @@ class EndpointPage extends Page
 						[
 							Node.h3([
 								Node.span({className: 'icon'}, 'graph_1'),
-								Node.span(safeHtml((v.message||'').split('\n')[0].substr(0, 50))),
+								Node.span((v.message||'').split('\n')[0].substr(0, 50)),
 								Node.div({className: 'small_action'},
 								[
 									Node.span({className: 'icon', click: function()
@@ -119,7 +119,7 @@ class EndpointPage extends Page
 								])
 							]),
 							Node.p([
-								Translator.get('endpoint.version.author', safeHtml(v.author)),
+								Translator.get('endpoint.version.author', v.author),
 								Node.br(),
 								Translator.get('endpoint.version.date', new Date(v.date).toLocaleString([], {dateStyle: 'medium', timeStyle: 'medium'}))
 							])
@@ -132,7 +132,7 @@ class EndpointPage extends Page
 		}, (error) =>
 		{
 			if( error.response && error.response.error && error.response.error.message )
-				Notify.error(safeHtml(error.response.error.message));
+				Notify.error(error.response.error.message);
 			else
 				Notify.error(Translator.get('fetch.error'));
 			self.dom.classList.remove('wait');
@@ -159,7 +159,7 @@ class EndpointPage extends Page
 			}, (error) =>
 			{
 				if( error.response && error.response.error && error.response.error.message )
-					Notify.error(safeHtml(error.response.error.message));
+					Notify.error(error.response.error.message);
 				else
 					Notify.error(Translator.get('endpoint.delete.error'));
 				self.dom.classList.remove('wait');
@@ -175,7 +175,7 @@ class EndpointPage extends Page
 			Node.pre(Node.code({className: 'language-java'}, 'new Api("/api/test", "GET")\n\t.summary("Test")\n\t'
 				+ '.description("This endpoint is a simple test")\n\t'
 				+ '.returns("Always returns success: true")'
-				+ '\n\t.process(data -&gt; {\n\t\treturn JSON.object().put("success", true);\n\t});')),
+				+ '\n\t.process(data -> {\n\t\treturn JSON.object().put("success", true);\n\t});')),
 			Node.p(Node.a({href: "https://uniqorn.dev/doc#start-code", target: "_blank"}, Translator.get('code.doc'))),
 			Node.p(Node.a({href: "https://uniqorn.dev/javadoc#api-description", target: "_blank"}, Translator.get('code.javadoc')))
 		]);
@@ -210,7 +210,7 @@ class EndpointPage extends Page
 					{
 						m.dom.classList.remove('wait');
 						if( error.response && error.response.error && error.response.error.message )
-							Modal.alert(safeHtml(error.response.error.message));
+							Modal.alert(error.response.error.message);
 						else
 							Notify.error(Translator.get('endpoint.head.error'));
 					});
@@ -245,8 +245,8 @@ class EndpointPage extends Page
 		{
 			self.dom.classList.remove('wait');
 			var m = Modal.alert([
-				Node.h2(safeHtml((result.response.message||'').split('\n')[0].substr(0, 50))),
-				Node.p(Translator.get('endpoint.version.author', safeHtml(result.response.author))),
+				Node.h2((result.response.message||'').split('\n')[0].substr(0, 50)),
+				Node.p(Translator.get('endpoint.version.author', result.response.author)),
 				Node.p(Translator.get('endpoint.version.date', new Date(result.response.date).toLocaleString([], {dateStyle: 'medium', timeStyle: 'medium'}))),
 				Node.pre(Node.code({className: 'language-java'}, result.response.code))
 			]);
@@ -255,7 +255,7 @@ class EndpointPage extends Page
 		}, (error) =>
 		{
 			if( error.response && error.response.error && error.response.error.message )
-				Notify.error(safeHtml(error.response.error.message));
+				Notify.error(error.response.error.message);
 			else
 				Notify.error(Translator.get('endpoint.version.fetch.error'));
 			self.dom.classList.remove('wait');

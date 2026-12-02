@@ -1,5 +1,5 @@
 import { App, Page, Node, Translator, Ajax, Notify } from 'core';
-import { locale, css, config, safeHtml } from 'core';
+import { locale, css, config } from 'core';
 css('template');
 css('ae.tab', config.corePath);
 
@@ -40,7 +40,7 @@ class TemplatePage extends Page
 				Node.aside({click: function() { location.hash = '#me'; }}, [
 					Node.span({className: 'icon'}, 'person'),
 					Node.br(),
-					safeHtml(config.user.name)
+					config.user.name
 				])
 			]),
 			container
@@ -104,7 +104,7 @@ class TemplatePage extends Page
 		}, (error) =>
 		{
 			if( error.response && error.response.error && error.response.error.message )
-				Notify.error(safeHtml(error.response.error.message));
+				Notify.error(error.response.error.message);
 			else
 				Notify.error(Translator.get('fetch.error'));
 			self.dom.classList.remove('wait');

@@ -1,5 +1,5 @@
 import { Node, Ajax, Translator, Notify, Modal } from 'core';
-import { css, safeHtml } from 'core';
+import { css } from 'core';
 css('explorer');
 
 export function open(storages, databases)
@@ -103,7 +103,7 @@ export function open(storages, databases)
 				if( children.classList.contains('collapsed') )
 					expandStorageNode(node, s.id, '');
 				navigateStorage(s.id, '');
-			}}, [chevron, Node.span({className: 'icon'}, 'folder'), Node.span(safeHtml(s.name))]);
+			}}, [chevron, Node.span({className: 'icon'}, 'folder'), Node.span(s.name)]);
 			var node = Node.div({className: 'tree-node', dataset: {type: 'storage', id: s.id, path: ''}}, [item, children]);
 			tree.append(node);
 		});
@@ -125,7 +125,7 @@ export function open(storages, databases)
 				if( children.classList.contains('collapsed') )
 					expandDatabaseNode(node, db.id);
 				navigateDatabase(db.id, null);
-			}}, [chevron, Node.span({className: 'icon'}, 'database'), Node.span(safeHtml(db.name))]);
+			}}, [chevron, Node.span({className: 'icon'}, 'database'), Node.span(db.name)]);
 			var node = Node.div({className: 'tree-node', dataset: {type: 'database', id: db.id}}, [item, children]);
 			tree.append(node);
 		});
@@ -163,7 +163,7 @@ export function open(storages, databases)
 					if( subChildren.classList.contains('collapsed') )
 						expandStorageNode(subNode, storageId, fullPath);
 					navigateStorage(storageId, fullPath);
-				}}, [subChevron, Node.span({className: 'icon'}, 'folder'), Node.span(safeHtml(cleanName))]);
+				}}, [subChevron, Node.span({className: 'icon'}, 'folder'), Node.span(cleanName)]);
 				var subNode = Node.div({className: 'tree-node', dataset: {path: fullPath}}, [subItem, subChildren]);
 				children.append(subNode);
 			});
@@ -180,7 +180,7 @@ export function open(storages, databases)
 		}, function(error)
 		{
 			if( error.response && error.response.error && error.response.error.message )
-				Notify.error(safeHtml(error.response.error.message));
+				Notify.error(error.response.error.message);
 			else
 				Notify.error(Translator.get('explorer.tree.error'));
 		});
@@ -205,7 +205,7 @@ export function open(storages, databases)
 					currentTable = t.name;
 					queryState = {orderBy: null, orderDir: 'ASC'};
 					navigateDatabase(databaseId, t.name);
-				}}, [Node.span({className: 'chevron'}), Node.span({className: 'icon'}, 'grid_on'), Node.span(safeHtml(t.name))]);
+				}}, [Node.span({className: 'chevron'}), Node.span({className: 'icon'}, 'grid_on'), Node.span(t.name)]);
 				children.append(Node.div({className: 'tree-node'}, [tableItem]));
 			});
 
@@ -214,7 +214,7 @@ export function open(storages, databases)
 		}, function(error)
 		{
 			if( error.response && error.response.error && error.response.error.message )
-				Notify.error(safeHtml(error.response.error.message));
+				Notify.error(error.response.error.message);
 			else
 				Notify.error(Translator.get('explorer.schema.error'));
 		});
@@ -287,7 +287,7 @@ export function open(storages, databases)
 				var item = Node.div({className: 'file-item'},
 				[
 					Node.span({className: 'icon'}, isDir ? 'folder' : 'description'),
-					Node.span({className: 'name'}, safeHtml(cleanName))
+					Node.span({className: 'name'}, cleanName)
 				]);
 
 				if( isDir )
@@ -314,7 +314,7 @@ export function open(storages, databases)
 		{
 			content.classList.remove('wait');
 			if( error.response && error.response.error && error.response.error.message )
-				Notify.error(safeHtml(error.response.error.message));
+				Notify.error(error.response.error.message);
 			else
 				Notify.error(Translator.get('explorer.tree.error'));
 		});
@@ -334,7 +334,7 @@ export function open(storages, databases)
 		{
 			content.classList.remove('wait');
 			if( error.response && error.response.error && error.response.error.message )
-				Notify.error(safeHtml(error.response.error.message));
+				Notify.error(error.response.error.message);
 			else
 				Notify.error(Translator.get('explorer.download.error'));
 		});
@@ -367,7 +367,7 @@ export function open(storages, databases)
 			return p.then(function() { return null; }, function(error)
 			{
 				if( error.response && error.response.error && error.response.error.message )
-					return safeHtml(error.response.error.message);
+					return error.response.error.message;
 				return Translator.get('explorer.upload.error');
 			});
 		})).then(function(results)
@@ -375,7 +375,7 @@ export function open(storages, databases)
 			content.classList.remove('wait');
 			var errors = results.filter(function(r) { return r !== null; });
 			if( errors.length < results.length ) Notify.success(Translator.get('explorer.upload.success'));
-			errors.filter(function(e, i) { return errors.indexOf(e) === i; }).forEach(function(e) { Notify.error(e); });
+			errors.filter(function(e, i) { return errors.findIndex(function(x) { return String(x) === String(e); }) === i; }).forEach(function(e) { Notify.error(e); });
 			refresh();
 		});
 	}
@@ -400,7 +400,7 @@ export function open(storages, databases)
 			{
 				content.classList.remove('wait');
 				if( error.response && error.response.error && error.response.error.message )
-					Notify.error(safeHtml(error.response.error.message));
+					Notify.error(error.response.error.message);
 				else
 					Notify.error(Translator.get('explorer.delete.error'));
 			});
@@ -432,7 +432,7 @@ export function open(storages, databases)
 			{
 				content.classList.remove('wait');
 				if( error.response && error.response.error && error.response.error.message )
-					Notify.error(safeHtml(error.response.error.message));
+					Notify.error(error.response.error.message);
 				else
 					Notify.error(Translator.get('explorer.newfolder.error'));
 			});
@@ -462,7 +462,7 @@ export function open(storages, databases)
 			{
 				content.classList.remove('wait');
 				if( error.response && error.response.error && error.response.error.message )
-					Notify.error(safeHtml(error.response.error.message));
+					Notify.error(error.response.error.message);
 				else
 					Notify.error(Translator.get('explorer.delete.error'));
 			});
@@ -516,7 +516,7 @@ export function open(storages, databases)
 					}},
 					[
 						Node.span({className: 'icon'}, 'grid_on'),
-						Node.span({className: 'name'}, safeHtml(t.name))
+						Node.span({className: 'name'}, t.name)
 					]);
 					tableItem.append(Node.span({className: 'icon delete', click: function(e)
 					{
@@ -530,7 +530,7 @@ export function open(storages, databases)
 			{
 				content.classList.remove('wait');
 				if( error.response && error.response.error && error.response.error.message )
-					Notify.error(safeHtml(error.response.error.message));
+					Notify.error(error.response.error.message);
 				else
 					Notify.error(Translator.get('explorer.schema.error'));
 			});
@@ -555,7 +555,7 @@ export function open(storages, databases)
 		{
 			content.classList.remove('wait');
 			if( error.response && error.response.error && error.response.error.message )
-				Notify.error(safeHtml(error.response.error.message));
+				Notify.error(error.response.error.message);
 			else
 				Notify.error(Translator.get('explorer.schema.error'));
 		});
@@ -582,7 +582,7 @@ export function open(storages, databases)
 					queryState.orderDir = 'ASC';
 				}
 				fetchData(databaseId, tableName);
-			}}, [Node.span(safeHtml(col.name)), sortIcon]);
+			}}, [Node.span(col.name), sortIcon]);
 		});
 		headerCells.push(Node.th());
 
@@ -633,7 +633,7 @@ export function open(storages, databases)
 				var cells = columns.map(function(col)
 				{
 					var val = row[col.name];
-					return Node.td({}, [Node.span(val === null || val === undefined ? '' : safeHtml(String(val)))]);
+					return Node.td({}, [Node.span(val === null || val === undefined ? '' : String(val))]);
 				});
 				var hasPK = primaryColumns.length > 0;
 				cells.push(Node.td({className: 'row-actions'}, [
@@ -688,7 +688,7 @@ export function open(storages, databases)
 			{
 				content.classList.remove('wait');
 				if( error.response && error.response.error && error.response.error.message )
-					Notify.error(safeHtml(error.response.error.message));
+					Notify.error(error.response.error.message);
 				else
 					Notify.error(Translator.get('explorer.query.error'));
 			});
@@ -706,7 +706,7 @@ export function open(storages, databases)
 			var val = row ? (row[col.name] === null || row[col.name] === undefined ? '' : String(row[col.name])) : '';
 			var hint = col.type + (col.primary ? ', PK' : '') + (col.auto ? ', auto' : '') + (col['null'] ? ', nullable' : '');
 			return Node.fieldset([
-				Node.label(safeHtml(col.name) + ' '),
+				Node.label(col.name + ' '),
 				Node.span({style: {fontSize: '0.8rem', color: '#0006'}}, hint),
 				Node.input({type: 'text', name: col.name, value: val, placeholder: col.type || ''})
 			]);
@@ -752,7 +752,7 @@ export function open(storages, databases)
 			{
 				content.classList.remove('wait');
 				if( error.response && error.response.error && error.response.error.message )
-					Notify.error(safeHtml(error.response.error.message));
+					Notify.error(error.response.error.message);
 				else
 					Notify.error(Translator.get('explorer.addrow.error'));
 			});
@@ -761,7 +761,7 @@ export function open(storages, databases)
 		{
 			content.classList.remove('wait');
 			if( error.response && error.response.error && error.response.error.message )
-				Notify.error(safeHtml(error.response.error.message));
+				Notify.error(error.response.error.message);
 			else
 				Notify.error(Translator.get('explorer.schema.error'));
 		});
@@ -791,7 +791,7 @@ export function open(storages, databases)
 			{
 				content.classList.remove('wait');
 				if( error.response && error.response.error && error.response.error.message )
-					Notify.error(safeHtml(error.response.error.message));
+					Notify.error(error.response.error.message);
 				else
 					Notify.error(Translator.get('explorer.editrow.error'));
 			});
@@ -826,7 +826,7 @@ export function open(storages, databases)
 			{
 				content.classList.remove('wait');
 				if( error.response && error.response.error && error.response.error.message )
-					Notify.error(safeHtml(error.response.error.message));
+					Notify.error(error.response.error.message);
 				else
 					Notify.error(Translator.get('explorer.delete.error'));
 			});
@@ -854,14 +854,14 @@ export function open(storages, databases)
 
 				if( response.response.error )
 				{
-					Modal.alert(Node.pre({className: 'sql-error'}, safeHtml(response.response.error)));
+					Modal.alert(Node.pre({className: 'sql-error'}, response.response.error));
 					return;
 				}
 
 				var result = response.response.result;
 				if( Array.isArray(result) && result.length > 0 )
 				{
-					Modal.alert(Node.pre(safeHtml(JSON.stringify(result, null, 2))));
+					Modal.alert(Node.pre(JSON.stringify(result, null, 2)));
 				}
 				else if( Array.isArray(result) && result.length === 0 )
 				{
@@ -879,7 +879,7 @@ export function open(storages, databases)
 			{
 				content.classList.remove('wait');
 				if( error.response && error.response.error && error.response.error.message )
-					Modal.alert(Node.pre({className: 'sql-error'}, safeHtml(error.response.error.message)));
+					Modal.alert(Node.pre({className: 'sql-error'}, error.response.error.message));
 				else
 					Modal.alert(Node.pre({className: 'sql-error'}, Translator.get('explorer.sql.error')));
 			});
@@ -912,7 +912,7 @@ export function open(storages, databases)
 				currentTable = null;
 				navigateDatabase(currentDrive.id, null);
 			}
-		}}, safeHtml(currentDrive.name)));
+		}}, currentDrive.name));
 
 		if( currentDrive.type === 'storage' && currentPath )
 		{
@@ -928,14 +928,14 @@ export function open(storages, databases)
 					{
 						currentPath = subPath;
 						navigateStorage(currentDrive.id, subPath);
-					}}, safeHtml(parts[idx])));
+					}}, parts[idx]));
 				})(i);
 			}
 		}
 		else if( currentDrive.type === 'database' && currentTable )
 		{
 			breadcrumb.append(Node.span({className: 'separator'}, '/'));
-			breadcrumb.append(Node.span(safeHtml(currentTable)));
+			breadcrumb.append(Node.span(currentTable));
 		}
 	}
 

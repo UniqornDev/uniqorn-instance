@@ -1,5 +1,5 @@
 import { Page, Node, Ajax, Translator, Notify, Modal } from 'core';
-import { css, safeHtml, config } from 'core';
+import { css, config } from 'core';
 import { open as openExplorer } from './explorer.js';
 css('storage');
 
@@ -72,7 +72,7 @@ class StoragePage extends Page
 						storages.map(c => Node.li({className: 'card', dataset: {id: c.id}, click: function() { self.showStorage(this.dataset.id); }},
 						[
 							Node.span({className: 'icon'}, 'folder'),
-							Node.span(safeHtml(c.name))
+							Node.span(c.name)
 						]))
 					)
 				]),
@@ -90,7 +90,7 @@ class StoragePage extends Page
 						databases.map(c => Node.li({className: 'card', dataset: {id: c.id}, click: function() { self.showDatabase(this.dataset.id); }},
 						[
 							Node.span({className: 'icon'}, 'database'),
-							Node.span(safeHtml(c.name))
+							Node.span(c.name)
 						]))
 					)
 				])
@@ -100,7 +100,7 @@ class StoragePage extends Page
 		}, (error) =>
 		{
 			if( error.response && error.response.error && error.response.error.message )
-				Notify.error(safeHtml(error.response.error.message));
+				Notify.error(error.response.error.message);
 			else
 				Notify.error(Translator.get('fetch.error'));
 			self.dom.classList.remove('wait');
@@ -159,7 +159,7 @@ class StoragePage extends Page
 		if( !storage ) return;
 
 		var m = Modal.custom([
-			Node.h2(safeHtml(storage.name)),
+			Node.h2(storage.name),
 			Node.div(Node.div({className: 'detail'}, self.showStorage_params(storage))),
 			Node.div({className: 'action'},
 			[
@@ -184,7 +184,7 @@ class StoragePage extends Page
 						{
 							self.dom.classList.remove('wait');
 							if( error.response && error.response.error && error.response.error.message )
-								Notify.error(safeHtml(error.response.error.message));
+								Notify.error(error.response.error.message);
 							else
 								Notify.error(Translator.get('storage.file.delete.error'));
 						});
@@ -211,7 +211,7 @@ class StoragePage extends Page
 						{
 							self.dom.classList.remove('wait');
 							if( error.response && error.response.error && error.response.error.message )
-								Notify.error(safeHtml(error.response.error.message));
+								Notify.error(error.response.error.message);
 							else
 								Notify.error(Translator.get('storage.file.rename.error'));
 						});
@@ -232,7 +232,7 @@ class StoragePage extends Page
 				]),
 				Node.p([
 					Node.span({className: 'title'}, Translator.get('storage.file.path')),
-					Node.span({className: 'text'}, safeHtml(storage.parameters.root.replace(/^.*\/(storages\/)/, '$1')))
+					Node.span({className: 'text'}, (storage.parameters.root.replace(/^.*\/(storages\/)/, '$1')))
 				])
 			];
 		}
@@ -246,15 +246,15 @@ class StoragePage extends Page
 				]),
 				Node.p([
 					Node.span({className: 'title'}, Translator.get('storage.aws.region')),
-					Node.span({className: 'text'}, safeHtml(storage.parameters.region))
+					Node.span({className: 'text'}, storage.parameters.region)
 				]),
 				Node.p([
 					Node.span({className: 'title'}, Translator.get('storage.aws.bucket')),
-					Node.span({className: 'text'}, safeHtml(storage.parameters.bucket))
+					Node.span({className: 'text'}, storage.parameters.bucket)
 				]),
 				Node.p([
 					Node.span({className: 'title'}, Translator.get('storage.aws.key')),
-					Node.span({className: 'text'}, safeHtml(storage.parameters.key))
+					Node.span({className: 'text'}, storage.parameters.key)
 				]),
 				Node.p([
 					Node.span({className: 'title'}, Translator.get('storage.aws.secret')),
@@ -316,7 +316,7 @@ class StoragePage extends Page
 				{
 					m.dom.classList.remove('wait');
 					if( error.response && error.response.error && error.response.error.message )
-						Modal.alert(safeHtml(error.response.error.message));
+						Modal.alert(error.response.error.message);
 					else
 						Notify.error(Translator.get('storage.file.add.error'));
 				});
@@ -371,7 +371,7 @@ class StoragePage extends Page
 			{
 				self.dom.classList.remove('wait');
 				if( error.response && error.response.error && error.response.error.message )
-					Notify.error(safeHtml(error.response.error.message));
+					Notify.error(error.response.error.message);
 				else
 					Notify.error(Translator.get('storage.git.flatten.error'));
 			});
@@ -398,7 +398,7 @@ class StoragePage extends Page
 			{
 				self.dom.classList.remove('wait');
 				if( error.response && error.response.error && error.response.error.message )
-					Notify.error(safeHtml(error.response.error.message));
+					Notify.error(error.response.error.message);
 				else
 					Notify.error(Translator.get('storage.git.reset.error'));
 			});
@@ -411,7 +411,7 @@ class StoragePage extends Page
 			Node.h2(Translator.get('code.sample')),
 			Node.p(Translator.get('code.storage')),
 			Node.pre(Node.code({className: 'language-java'}, 'new Api("/api/download", "GET")'
-				+ '\n\t.process(data -&gt; {\n\t\t'
+				+ '\n\t.process(data -> {\n\t\t'
 				+ 'Storage.Type store = Api.storage("my_content"); // get our storage\n\t\t'
 				+ 'byte[] file = store.get("/path/to/file"); // fetch a file\n\t\t'
 				+ '// a file is sent with its own mime type (a plain value is sent as JSON)\n\t\t'
@@ -438,7 +438,7 @@ class StoragePage extends Page
 		if( !db ) return;
 
 		var m = Modal.custom([
-			Node.h2(safeHtml(db.name)),
+			Node.h2(db.name),
 			Node.div(Node.div({className: 'detail'}, self.showDatabase_params(db))),
 			Node.div({className: 'action'},
 			[
@@ -463,7 +463,7 @@ class StoragePage extends Page
 						{
 							self.dom.classList.remove('wait');
 							if( error.response && error.response.error && error.response.error.message )
-								Notify.error(safeHtml(error.response.error.message));
+								Notify.error(error.response.error.message);
 							else
 								Notify.error(Translator.get('storage.database.delete.error'));
 						});
@@ -490,7 +490,7 @@ class StoragePage extends Page
 						{
 							self.dom.classList.remove('wait');
 							if( error.response && error.response.error && error.response.error.message )
-								Notify.error(safeHtml(error.response.error.message));
+								Notify.error(error.response.error.message);
 							else
 								Notify.error(Translator.get('storage.database.rename.error'));
 						});
@@ -511,7 +511,7 @@ class StoragePage extends Page
 				]),
 				Node.p([
 					Node.span({className: 'title'}, Translator.get('storage.database.path')),
-					Node.span({className: 'text'}, safeHtml(db.parameters.path.replace(/^.*\/(databases\/)/, '$1')))
+					Node.span({className: 'text'}, (db.parameters.path.replace(/^.*\/(databases\/)/, '$1')))
 				])
 			];
 		}
@@ -528,19 +528,19 @@ class StoragePage extends Page
 				]),
 				Node.p([
 					Node.span({className: 'title'}, Translator.get('storage.database.host')),
-					Node.span({className: 'text'}, safeHtml(db.parameters.host))
+					Node.span({className: 'text'}, db.parameters.host)
 				]),
 				Node.p([
 					Node.span({className: 'title'}, Translator.get('storage.database.port')),
-					Node.span({className: 'text'}, safeHtml(db.parameters.port))
+					Node.span({className: 'text'}, db.parameters.port)
 				]),
 				Node.p([
 					Node.span({className: 'title'}, Translator.get('storage.database.database')),
-					Node.span({className: 'text'}, safeHtml(db.parameters.database))
+					Node.span({className: 'text'}, db.parameters.database)
 				]),
 				Node.p([
 					Node.span({className: 'title'}, Translator.get('storage.database.username')),
-					Node.span({className: 'text'}, safeHtml(db.parameters.username))
+					Node.span({className: 'text'}, db.parameters.username)
 				]),
 				Node.p([
 					Node.span({className: 'title'}, Translator.get('storage.database.password')),
@@ -552,7 +552,7 @@ class StoragePage extends Page
 				]),
 				Node.p([
 					Node.span({className: 'title'}, Translator.get('storage.database.size')),
-					Node.span({className: 'text'}, safeHtml(db.parameters.size))
+					Node.span({className: 'text'}, db.parameters.size)
 				])
 			];
 		}
@@ -612,7 +612,7 @@ class StoragePage extends Page
 				{
 					m.dom.classList.remove('wait');
 					if( error.response && error.response.error && error.response.error.message )
-						Modal.alert(safeHtml(error.response.error.message));
+						Modal.alert(error.response.error.message);
 					else
 						Notify.error(Translator.get('storage.database.add.error'));
 				});
@@ -666,7 +666,7 @@ class StoragePage extends Page
 			Node.h2(Translator.get('code.sample')),
 			Node.p(Translator.get('code.database')),
 			Node.pre(Node.code({className: 'language-java'}, 'new Api("/api/query", "GET")'
-				+ '\n\t.process(data -&gt; {\n\t\t'
+				+ '\n\t.process(data -> {\n\t\t'
 				+ 'Database.Type db = Api.database("my_db"); // get our database\n\t\t'
 				+ 'return db.query("SELECT * FROM table"); // execute query\n\t});')),
 			Node.p(Node.a({href: "https://uniqorn.dev/doc#howto-database", target: "_blank"}, Translator.get('code.doc'))),

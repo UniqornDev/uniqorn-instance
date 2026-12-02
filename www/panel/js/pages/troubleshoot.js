@@ -1,5 +1,5 @@
 import { Page, Node, Ajax, Translator, Notify, Modal } from 'core';
-import { css, safeHtml, config } from 'core';
+import { css, config } from 'core';
 css('troubleshoot');
 
 class TroubleshootPage extends Page
@@ -101,7 +101,7 @@ class TroubleshootPage extends Page
 			Node.h2(Translator.get('code.sample')),
 			Node.p(Translator.get('code.log')),
 			Node.pre(Node.code({className: 'language-java'}, 'new Api("/api/test", "GET")'
-				+ '\n\t.process((data, user) -&gt; {\n\t\ttry {\n\t\t\tApi.log(500, "Start transaction for {}", user.name());\n\t\t\t...\n\t\t} catch(Exception e) {'
+				+ '\n\t.process((data, user) -> {\n\t\ttry {\n\t\t\tApi.log(500, "Start transaction for {}", user.name());\n\t\t\t...\n\t\t} catch(Exception e) {'
 				+ '\n\t\t\tApi.log(900, e);\n\t});')),
 			Node.p(Node.a({href: "https://uniqorn.dev/doc#debug-log", target: "_blank"}, Translator.get('code.doc'))),
 			Node.p(Node.a({href: "https://uniqorn.dev/javadoc#api-log", target: "_blank"}, Translator.get('code.javadoc')))
@@ -116,7 +116,7 @@ class TroubleshootPage extends Page
 			Node.h2(Translator.get('code.sample')),
 			Node.p(Translator.get('code.debug')),
 			Node.pre(Node.code({className: 'language-java'}, 'new Api("/api/test", "GET")'
-				+ '\n\t.process(data -&gt; {\n\t\tApi.debug("checkpoint", data);\n\t\t...\n\t});')),
+				+ '\n\t.process(data -> {\n\t\tApi.debug("checkpoint", data);\n\t\t...\n\t});')),
 			Node.p(Node.a({href: "https://uniqorn.dev/doc#debug-debug", target: "_blank"}, Translator.get('code.doc'))),
 			Node.p(Node.a({href: "https://uniqorn.dev/javadoc#api-debug", target: "_blank"}, Translator.get('code.javadoc')))
 		]);
@@ -238,8 +238,8 @@ class TroubleshootPage extends Page
 
 		ol.insertBefore(Node.li([
 			Node.span({className: 'date'}, new Date(data.date).toLocaleString([], {hour: '2-digit', minute: '2-digit', second: '2-digit', fractionalSecondDigits: 3})),
-			Node.span({className: 'level ' + level}, safeHtml('(' + data.level + ')')),
-			Node.span({className: 'message'}, safeHtml(data.message))
+			Node.span({className: 'level ' + level}, ('(' + data.level + ')')),
+			Node.span({className: 'message'}, data.message)
 		]), ol.firstChild);
 	}
 
@@ -279,7 +279,7 @@ class TroubleshootPage extends Page
 			{
 				self.dom.classList.remove('wait');
 				if( error.response && error.response.error && error.response.error.message )
-					Notify.error(safeHtml(error.response.error.message));
+					Notify.error(error.response.error.message);
 				else
 					Notify.error(Translator.get('troubleshoot.delete.error'));
 			});
@@ -311,7 +311,7 @@ class TroubleshootPage extends Page
 			{
 				self.dom.classList.remove('wait');
 				if( error.response && error.response.error && error.response.error.message )
-					Notify.error(safeHtml(error.response.error.message));
+					Notify.error(error.response.error.message);
 				else
 					Notify.error(Translator.get('troubleshoot.download.error'));
 			});
