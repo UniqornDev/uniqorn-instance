@@ -1,5 +1,5 @@
 import { Page, Node, Translator, Ajax, Notify } from 'core';
-import { css, safeHtml } from 'core';
+import { css } from 'core';
 css('home');
 
 class HomePage extends Page
@@ -56,7 +56,7 @@ class HomePage extends Page
 		}, (error) =>
 		{
 			if( error.response && error.response.error && error.response.error.message )
-				Notify.error(safeHtml(error.response.error.message));
+				Notify.error(error.response.error.message);
 			else
 				Notify.error(Translator.get('fetch.error'));
 			self.dom.classList.remove('wait');

@@ -1,5 +1,5 @@
 import { Page, Node, Ajax, Translator, Notify, Modal } from 'core';
-import { css, safeHtml } from 'core';
+import { css } from 'core';
 css('env');
 
 class EnvPage extends Page
@@ -50,7 +50,7 @@ class EnvPage extends Page
 						list.map(c => Node.li({dataset: {name: c.name, value: c.value, description: c.description}},
 						[
 							Node.h3([
-								Node.span(safeHtml(c.name)),
+								Node.span(c.name),
 								Node.div({className: 'small_action'},
 								[
 									Node.span({className: 'icon', click: function()
@@ -65,7 +65,7 @@ class EnvPage extends Page
 									}, dataset: {tooltip: Translator.get('remove')}}, 'delete')
 								])
 							]),
-							Node.p(safeHtml(c.description))
+							Node.p(c.description)
 						]))
 					)
 				])
@@ -74,7 +74,7 @@ class EnvPage extends Page
 		}, (error) =>
 		{
 			if( error.response && error.response.error && error.response.error.message )
-				Notify.error(safeHtml(error.response.error.message));
+				Notify.error(error.response.error.message);
 			else
 				Notify.error(Translator.get('fetch.error'));
 			self.dom.classList.remove('wait');
@@ -107,7 +107,7 @@ class EnvPage extends Page
 		Modal.prompt(Node.h2(Translator.get('env.set')),
 			Node.form([
 				!!name ? [
-					Node.p({className: 'green'}, safeHtml(name)),
+					Node.p({className: 'green'}, name),
 					Node.input({type: 'hidden', name: 'name', value: name})
 				] : [
 					Node.p(Translator.get('env.add.explain')),
@@ -131,7 +131,7 @@ class EnvPage extends Page
 			{
 				self.dom.classList.remove('wait');
 				if( error.response && error.response.error && error.response.error.message )
-					Notify.error(safeHtml(error.response.error.message));
+					Notify.error(error.response.error.message);
 				else
 					Notify.error(Translator.get('env.add.error'));
 			});
@@ -144,7 +144,7 @@ class EnvPage extends Page
 			Node.h2(Translator.get('code.sample')),
 			Node.p(Translator.get('code.env')),
 			Node.pre(Node.code({className: 'language-java'}, 'new Api("/api/test", "GET")'
-				+ '\n\t.process((data, user) -&gt; {\n\t\tString apiKey = Api.env("api_key").asString();\n\t\t...\n\t});')),
+				+ '\n\t.process((data, user) -> {\n\t\tString apiKey = Api.env("api_key").asString();\n\t\t...\n\t});')),
 			Node.p(Node.a({href: "https://uniqorn.dev/doc#howto-env", target: "_blank"}, Translator.get('code.doc'))),
 			Node.p(Node.a({href: "https://uniqorn.dev/javadoc#api-env", target: "_blank"}, Translator.get('code.javadoc')))
 		]);
@@ -173,7 +173,7 @@ class EnvPage extends Page
 			{
 				self.dom.classList.remove('wait');
 				if( error.response && error.response.error && error.response.error.message )
-					Notify.error(safeHtml(error.response.error.message));
+					Notify.error(error.response.error.message);
 				else
 					Notify.error(Translator.get('env.delete.error'));
 			});

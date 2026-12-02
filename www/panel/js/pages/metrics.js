@@ -1,5 +1,5 @@
 import { Page, Node, Ajax, Translator, Notify, Modal } from 'core';
-import { css, safeHtml, config } from 'core';
+import { css, config } from 'core';
 css('metrics');
 
 class MetricsPage extends Page
@@ -166,19 +166,19 @@ class MetricsPage extends Page
 			var s1 = self.dom.querySelector('#metrics_api select.drilldown');
 			while( s1.firstChild ) s1.firstChild.remove();
 			s1.append(Node.option({value: ''}, Translator.get('metrics.graph.filter.all')));
-			[...set1].sort((a,b) => { return a > b ? 1 : -1; }).forEach(v => s1.append(Node.option({value: v}, safeHtml(v))));
+			[...set1].sort((a,b) => { return a > b ? 1 : -1; }).forEach(v => s1.append(Node.option({value: v}, v)));
 			var s2 = self.dom.querySelector('#metrics_user select.drilldown');
 			while( s2.firstChild ) s2.firstChild.remove();
 			s2.append(Node.option({value: ''}, Translator.get('metrics.graph.filter.all')));
-			[...set2].sort((a,b) => { return a > b ? 1 : -1; }).forEach(v => s2.append(Node.option({value: v}, safeHtml(v))));
+			[...set2].sort((a,b) => { return a > b ? 1 : -1; }).forEach(v => s2.append(Node.option({value: v}, v)));
 			var s3 = self.dom.querySelector('#metrics_custom select.drilldown');
 			while( s3.firstChild ) s3.firstChild.remove();
 			s3.append(Node.option({value: ''}, Translator.get('metrics.graph.filter.all')));
-			[...set3].sort((a,b) => { return a > b ? 1 : -1; }).forEach(v => s3.append(Node.option({value: v}, safeHtml(v))));
+			[...set3].sort((a,b) => { return a > b ? 1 : -1; }).forEach(v => s3.append(Node.option({value: v}, v)));
 			var s4 = self.dom.querySelector('#metrics_asset select.drilldown');
 			while( s4.firstChild ) s4.firstChild.remove();
 			s4.append(Node.option({value: ''}, Translator.get('metrics.graph.filter.all')));
-			[...set4].sort((a,b) => { return a > b ? 1 : -1; }).forEach(v => s4.append(Node.option({value: v}, safeHtml(v))));
+			[...set4].sort((a,b) => { return a > b ? 1 : -1; }).forEach(v => s4.append(Node.option({value: v}, v)));
 
 			var index = parseInt(self.dom.querySelector('.tab').dataset.tab);
 			if( index == 1 )
@@ -194,7 +194,7 @@ class MetricsPage extends Page
 		}, (error) =>
 		{
 			if( error.response && error.response.error && error.response.error.message )
-				Notify.error(safeHtml(error.response.error.message));
+				Notify.error(error.response.error.message);
 			else
 				Notify.error(Translator.get('fetch.error'));
 			self.dom.classList.remove('wait');
@@ -264,7 +264,7 @@ class MetricsPage extends Page
 				data: {
 					labels: labels,
 					datasets: [{
-						label: Translator.get(tab == 'asset' ? 'metrics.graph.serie.asset' : 'metrics.graph.serie.api'),
+						label: String(Translator.get(tab == 'asset' ? 'metrics.graph.serie.asset' : 'metrics.graph.serie.api')),
 						data: series.count,
 						borderColor: "#36a2eb",
 						backgroundColor: "#36a2eb50",
@@ -296,7 +296,7 @@ class MetricsPage extends Page
 							grid: { display: false }
 						},
 						y: {
-							title: { text: Translator.get('metrics.graph.hits'), display: true },
+							title: { text: String(Translator.get('metrics.graph.hits')), display: true },
 							type: 'linear',
 							grid: { color: '#3333' },
 							min: 0
@@ -315,8 +315,8 @@ class MetricsPage extends Page
 				data: {
 					labels: labels,
 					datasets: [
-						{ label: Translator.get('metrics.graph.serie.success'), data: series.success, borderColor: "#4d0", backgroundColor: "#4d0", yAxisID: 'y'},
-						{ label: Translator.get('metrics.graph.serie.error'), data: series.errors, borderColor: "#d00", backgroundColor: "#d00", yAxisID: 'y'}
+						{ label: String(Translator.get('metrics.graph.serie.success')), data: series.success, borderColor: "#4d0", backgroundColor: "#4d0", yAxisID: 'y'},
+						{ label: String(Translator.get('metrics.graph.serie.error')), data: series.errors, borderColor: "#d00", backgroundColor: "#d00", yAxisID: 'y'}
 					]
 				},
 				options:
@@ -340,7 +340,7 @@ class MetricsPage extends Page
 							stacked: true
 						},
 						y: {
-							title: { text: Translator.get('metrics.graph.ratio'), display: true },
+							title: { text: String(Translator.get('metrics.graph.ratio')), display: true },
 							type: 'linear',
 							grid: { color: '#3333' },
 							min: 0, max: 100, stacked: true
@@ -359,7 +359,7 @@ class MetricsPage extends Page
 				data: {
 					labels: labels,
 					datasets: [{
-						label: Translator.get('metrics.graph.serie.time'),
+						label: String(Translator.get('metrics.graph.serie.time')),
 						data: series.time,
 						borderColor: "#36a2eb",
 						backgroundColor: "#36a2eb50",
@@ -367,7 +367,7 @@ class MetricsPage extends Page
 						fill: 'origin'
 					},
 					{
-						label: Translator.get('metrics.graph.serie.slow'),
+						label: String(Translator.get('metrics.graph.serie.slow')),
 						data: series.max,
 						borderColor: "#d00",
 						yAxisID: 'y',
@@ -393,7 +393,7 @@ class MetricsPage extends Page
 							grid: { display: false }
 						},
 						y: {
-							title: { text: Translator.get('metrics.graph.time'), display: true },
+							title: { text: String(Translator.get('metrics.graph.time')), display: true },
 							type: 'linear',
 							grid: { color: '#3333' },
 							min: 0
@@ -412,7 +412,7 @@ class MetricsPage extends Page
 				data: {
 					labels: labels,
 					datasets: [{
-						label: Translator.get('metrics.graph.serie.time'),
+						label: String(Translator.get('metrics.graph.serie.time')),
 						data: series.sum,
 						borderColor: "#d00",
 						backgroundColor: "#d005",
@@ -440,7 +440,7 @@ class MetricsPage extends Page
 							grid: { display: false }
 						},
 						y: {
-							title: { text: Translator.get('metrics.graph.sum'), display: true },
+							title: { text: String(Translator.get('metrics.graph.sum')), display: true },
 							type: 'linear',
 							grid: { color: '#3333' },
 							min: 0
@@ -554,8 +554,8 @@ class MetricsPage extends Page
 		var columns = new Set();
 		var rows = {};
 
-		var col_hit = Translator.get('metrics.table.hits');
-		var col_sum = Translator.get('metrics.table.sum');
+		var col_hit = String(Translator.get('metrics.table.hits'));
+		var col_sum = String(Translator.get('metrics.table.sum'));
 
 		data.forEach(slot =>
 		{
@@ -594,15 +594,15 @@ class MetricsPage extends Page
 			Node.thead(Node.tr(
 			[
 				Node.th(),
-				columns.map(c => Node.th(safeHtml(c)))
+				columns.map(c => Node.th(c))
 			])),
 			Node.tbody(Object.entries(rows).sort(([a1,a2],[b1,b2]) => { return a1 > b1 ? 1 : -1; }).map(([e, d]) => Node.tr(
 			[
-				Node.td(safeHtml(e)),
+				Node.td(e),
 				columns.map(code =>
 				{
 					if( !d[code] ) return Node.td("0");
-					else return Node.td(safeHtml(d[code] + ""));
+					else return Node.td(d[code] + "");
 				})
 			])))
 		);
@@ -630,7 +630,7 @@ class MetricsPage extends Page
 			Node.p(Translator.get('code.metrics')),
 			Node.pre(Node.code({className: 'language-java'}, 'new Api("/api/test", "GET")'
 				+ '\n\t.parameter("quantity")'
-				+ '\n\t.process((data, user) -&gt; {\n\t\tApi.metrics("ordered", data.asLong("quantity"));\n\t\t...\n\t});')),
+				+ '\n\t.process((data, user) -> {\n\t\tApi.metrics("ordered", data.asLong("quantity"));\n\t\t...\n\t});')),
 			Node.p(Node.a({href: "https://uniqorn.dev/doc#debug-metrics", target: "_blank"}, Translator.get('code.doc'))),
 			Node.p(Node.a({href: "https://uniqorn.dev/javadoc#api-metrics", target: "_blank"}, Translator.get('code.javadoc')))
 		]);
@@ -657,7 +657,7 @@ class MetricsPage extends Page
 			{
 				self.dom.classList.remove('wait');
 				if( error.response && error.response.error && error.response.error.message )
-					Notify.error(safeHtml(error.response.error.message));
+					Notify.error(error.response.error.message);
 				else
 					Notify.error(Translator.get('metrics.delete.error'));
 			});
@@ -689,7 +689,7 @@ class MetricsPage extends Page
 			{
 				self.dom.classList.remove('wait');
 				if( error.response && error.response.error && error.response.error.message )
-					Notify.error(safeHtml(error.response.error.message));
+					Notify.error(error.response.error.message);
 				else
 					Notify.error(Translator.get('metrics.download.error'));
 			});

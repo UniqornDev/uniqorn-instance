@@ -1,5 +1,5 @@
 import { Page, Node, Notify, Modal, Ajax, Translator } from 'core';
-import { css, safeHtml, config, locale, urlValue } from 'core';
+import { css, config, locale, urlValue } from 'core';
 import { CLIENT_ID, startLogin } from '../signin.js';
 css('login');
 await locale('default');
@@ -205,7 +205,7 @@ class LoginPage extends Page
 			if( !!username )
 			{
 				div.append(
-					Node.p(Translator.get("login.welcome", safeHtml(username))),
+					Node.p(Translator.get("login.welcome", username)),
 					Node.p({className: 'warning'}, Translator.get("login.no_access"))
 				);
 			}

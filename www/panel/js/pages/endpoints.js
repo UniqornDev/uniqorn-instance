@@ -1,5 +1,5 @@
 import { Page, Node, Ajax, Translator, Notify, Modal } from 'core';
-import { css, safeHtml } from 'core';
+import { css } from 'core';
 css('endpoints');
 
 class EndpointsPage extends Page
@@ -43,7 +43,7 @@ class EndpointsPage extends Page
 				]),
 				Node.div([
 					Translator.get('endpoints.prefix.global'),
-					Node.span({className: 'prefix g'}, safeHtml(result.response.prefix)),
+					Node.span({className: 'prefix g'}, result.response.prefix),
 					self.safecodeControl(result.response)
 				])
 			);
@@ -51,9 +51,9 @@ class EndpointsPage extends Page
 			Node.append(self.dom, list.map(w => Node.section({dataset: {id: w.id, name: w.name, prefix: w.prefix}},
 			[
 				Node.h2([
-					safeHtml(w.name),
-					Node.span({className: 'prefix g'}, safeHtml(result.response.prefix)),
-					w.prefix ? Node.span({className: 'prefix w'}, safeHtml(w.prefix)) : null,
+					w.name,
+					Node.span({className: 'prefix g'}, result.response.prefix),
+					w.prefix ? Node.span({className: 'prefix w'}, w.prefix) : null,
 					Node.div({className: 'small_action'},
 					[
 						Node.span({className: 'icon', click: function()
@@ -83,7 +83,7 @@ class EndpointsPage extends Page
 						(!e.enabled?' disabled':'')},
 					[
 						Node.span({className: 'method ' + (['GET', 'POST', 'PUT', 'DELETE', 'PATCH'].includes(e.method)?e.method:'OTHER')}, e.method||'-'),
-						Node.span(safeHtml(result.response.prefix + w.prefix + (e.path ? e.path : Translator.get('endpoints.nopath')))),
+						Node.span(result.response.prefix + w.prefix + (e.path ? e.path : String(Translator.get('endpoints.nopath')))),
 						Node.div({className: 'small_action'},
 						[
 							Node.span({className: 'icon', click: function()
@@ -102,7 +102,7 @@ class EndpointsPage extends Page
 							}, (error) =>
 							{
 								if( error.response && error.response.error && error.response.error.message )
-									Notify.error(safeHtml(error.response.error.message));
+									Notify.error(error.response.error.message);
 								else
 									Notify.error(Translator.get('endpoints.endpoint.' + (enabled?'enable':'disable') + ".error"));
 							});
@@ -115,7 +115,7 @@ class EndpointsPage extends Page
 		}, (error) =>
 		{
 			if( error.response && error.response.error && error.response.error.message )
-				Notify.error(safeHtml(error.response.error.message));
+				Notify.error(error.response.error.message);
 			else
 				Notify.error(Translator.get('fetch.error'));
 			self.dom.classList.remove('wait');
@@ -179,7 +179,7 @@ class EndpointsPage extends Page
 			{
 				self.dom.classList.remove('wait');
 				if( error.response && error.response.error && error.response.error.message )
-					Notify.error(safeHtml(error.response.error.message));
+					Notify.error(error.response.error.message);
 				else
 					Notify.error(Translator.get('endpoints.safecode.error'));
 			});
@@ -264,7 +264,7 @@ class EndpointsPage extends Page
 			{
 				self.dom.classList.remove('wait');
 				if( error.response && error.response.error && error.response.error.message )
-					Notify.error(safeHtml(error.response.error.message));
+					Notify.error(error.response.error.message);
 				else
 					Notify.error(Translator.get('endpoints.workspace.error'));
 			});
@@ -298,7 +298,7 @@ class EndpointsPage extends Page
 			{
 				self.dom.classList.remove('wait');
 				if( error.response && error.response.error && error.response.error.message )
-					Notify.error(safeHtml(error.response.error.message));
+					Notify.error(error.response.error.message);
 				else
 					Notify.error(Translator.get('endpoints.workspace.edit.error'));
 			});
@@ -324,7 +324,7 @@ class EndpointsPage extends Page
 			}, (error) =>
 			{
 				if( error.response && error.response.error && error.response.error.message )
-					Notify.error(safeHtml(error.response.error.message));
+					Notify.error(error.response.error.message);
 				else
 					Notify.error(Translator.get('endpoints.workspace.delete.error'));
 				self.dom.classList.remove('wait');
@@ -381,7 +381,7 @@ class EndpointsPage extends Page
 						{
 							// in case of error, redirect to the endpoint page
 							if( result.response.error.line )
-								Modal.alert(safeHtml(result.response.error.message));
+								Modal.alert(result.response.error.message);
 							location.href = "#endpoint?id=" + result.response.id;
 						}
 						else
@@ -393,7 +393,7 @@ class EndpointsPage extends Page
 					{
 						m.dom.classList.remove('wait');
 						if( error.response && error.response.error && error.response.error.message )
-							Modal.alert(safeHtml(error.response.error.message));
+							Modal.alert(error.response.error.message);
 						else
 							Notify.error(Translator.get('endpoints.endpoint.deploy.error'));
 					});

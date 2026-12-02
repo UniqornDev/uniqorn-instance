@@ -1,5 +1,5 @@
 import { Page, Node, Ajax, Translator, Notify, Modal } from 'core';
-import { css, safeHtml, config } from 'core';
+import { css, config } from 'core';
 css('security');
 
 class SecurityPage extends Page
@@ -59,7 +59,7 @@ class SecurityPage extends Page
 					Node.ol(roles.map(r => Node.li({className: 'card', dataset: {id: r.id}, click: function() { self.showRole(this.dataset.id); }},
 					[
 						Node.span({className: 'icon'}, 'badge'),
-						Node.span(safeHtml(r.name))
+						Node.span(r.name)
 					])))
 				]),
 
@@ -77,7 +77,7 @@ class SecurityPage extends Page
 					Node.ol(groups.map(g => Node.li({className: 'card', dataset: {id: g.id}, click: function() { self.showGroup(this.dataset.id); }},
 					[
 						Node.span({className: 'icon'}, 'group'),
-						Node.span(safeHtml(g.name))
+						Node.span(g.name)
 					])))
 				]),
 
@@ -95,7 +95,7 @@ class SecurityPage extends Page
 					Node.ol(consumers.map(u => Node.li({className: 'card', dataset: {id: u.id}, click: function() { self.showConsumer(this.dataset.id); }},
 					[
 						Node.span({className: 'icon'}, 'frame_person'),
-						Node.span(safeHtml(u.name))
+						Node.span(u.name)
 					])))
 				]),
 
@@ -115,7 +115,7 @@ class SecurityPage extends Page
 							u.type == 'contributor' ? 'identity_platform' :
 							u.type == 'manager' ? 'shield_person' : 'person'
 							),
-						Node.span(safeHtml(u.name))
+						Node.span(u.name)
 					])))
 				]) : null,
 			]);
@@ -124,7 +124,7 @@ class SecurityPage extends Page
 		}, (error) =>
 		{
 			if( error.response && error.response.error && error.response.error.message )
-				Notify.error(safeHtml(error.response.error.message));
+				Notify.error(error.response.error.message);
 			else
 				Notify.error(Translator.get('fetch.error'));
 			self.dom.classList.remove('wait');
@@ -199,7 +199,7 @@ class SecurityPage extends Page
 			{
 				self.dom.classList.remove('wait');
 				if( error.response && error.response.error && error.response.error.message )
-					Notify.error(safeHtml(error.response.error.message));
+					Notify.error(error.response.error.message);
 				else
 					Notify.error(Translator.get('security.role.error'));
 			});
@@ -220,9 +220,9 @@ class SecurityPage extends Page
 
 			Node.append(div,
 			[
-				Node.h2(safeHtml(result.response.name)),
+				Node.h2(result.response.name),
 				Node.p(Translator.get('security.role.users')),
-				Node.ol({classList: 'short'}, result.response.users.map(u => Node.li({className: 'card'}, [Node.span({className: 'icon'}, 'frame_person'), safeHtml(u.name)]))),
+				Node.ol({classList: 'short'}, result.response.users.map(u => Node.li({className: 'card'}, [Node.span({className: 'icon'}, 'frame_person'), u.name]))),
 				config.user.level === 'manager' ? Node.div({className: 'action'},
 				[
 					Node.button({click: function(e)
@@ -246,7 +246,7 @@ class SecurityPage extends Page
 							{
 								self.dom.classList.remove('wait');
 								if( error.response && error.response.error && error.response.error.message )
-									Notify.error(safeHtml(error.response.error.message));
+									Notify.error(error.response.error.message);
 								else
 									Notify.error(Translator.get('security.role.delete.error'));
 							});
@@ -278,7 +278,7 @@ class SecurityPage extends Page
 							{
 								self.dom.classList.remove('wait');
 								if( error.response && error.response.error && error.response.error.message )
-									Notify.error(safeHtml(error.response.error.message));
+									Notify.error(error.response.error.message);
 								else
 									Notify.error(Translator.get('security.role.rename.error'));
 							});
@@ -289,7 +289,7 @@ class SecurityPage extends Page
 		}, (error) =>
 		{
 			if( error.response && error.response.error && error.response.error.message )
-				Notify.error(safeHtml(error.response.error.message));
+				Notify.error(error.response.error.message);
 			else
 				Notify.error(Translator.get('fetch.error'));
 			m.nok();
@@ -302,7 +302,7 @@ class SecurityPage extends Page
 			Node.h2(Translator.get('code.sample')),
 			Node.p(Translator.get('code.security.role')),
 			Node.pre(Node.code({className: 'language-java'}, 'new Api("/api/test", "GET")\n\t.allowRole("Viewer") // allow role\n\t.denyRole("Public") // deny role'
-				+ '\n\t.process((data, user) -&gt; {\n\t\tif (user.hasRole("Private")) // manual role check\n\t\t...\n\t});')),
+				+ '\n\t.process((data, user) -> {\n\t\tif (user.hasRole("Private")) // manual role check\n\t\t...\n\t});')),
 			Node.p(Node.a({href: "https://uniqorn.dev/doc#auth-api", target: "_blank"}, Translator.get('code.doc'))),
 			Node.p(Node.a({href: "https://uniqorn.dev/javadoc#api-allow", target: "_blank"}, Translator.get('code.javadoc')))
 		]);
@@ -340,7 +340,7 @@ class SecurityPage extends Page
 			{
 				self.dom.classList.remove('wait');
 				if( error.response && error.response.error && error.response.error.message )
-					Notify.error(safeHtml(error.response.error.message));
+					Notify.error(error.response.error.message);
 				else
 					Notify.error(Translator.get('security.group.error'));
 			});
@@ -361,9 +361,9 @@ class SecurityPage extends Page
 
 			Node.append(div,
 			[
-				Node.h2(safeHtml(result.response.name)),
+				Node.h2(result.response.name),
 				Node.p(Translator.get('security.group.users')),
-				Node.ol({classList: 'short'}, result.response.users.map(u => Node.li({className: 'card'}, [Node.span({className: 'icon'}, 'frame_person'), safeHtml(u.name)]))),
+				Node.ol({classList: 'short'}, result.response.users.map(u => Node.li({className: 'card'}, [Node.span({className: 'icon'}, 'frame_person'), u.name]))),
 				config.user.level === 'manager' ? Node.div({className: 'action'},
 				[
 					Node.button({click: function(e)
@@ -387,7 +387,7 @@ class SecurityPage extends Page
 							{
 								self.dom.classList.remove('wait');
 								if( error.response && error.response.error && error.response.error.message )
-									Notify.error(safeHtml(error.response.error.message));
+									Notify.error(error.response.error.message);
 								else
 									Notify.error(Translator.get('security.group.delete.error'));
 							});
@@ -419,7 +419,7 @@ class SecurityPage extends Page
 							{
 								self.dom.classList.remove('wait');
 								if( error.response && error.response.error && error.response.error.message )
-									Notify.error(safeHtml(error.response.error.message));
+									Notify.error(error.response.error.message);
 								else
 									Notify.error(Translator.get('security.group.rename.error'));
 							});
@@ -430,7 +430,7 @@ class SecurityPage extends Page
 		}, (error) =>
 		{
 			if( error.response && error.response.error && error.response.error.message )
-				Notify.error(safeHtml(error.response.error.message));
+				Notify.error(error.response.error.message);
 			else
 				Notify.error(Translator.get('fetch.error'));
 			m.nok();
@@ -443,7 +443,7 @@ class SecurityPage extends Page
 			Node.h2(Translator.get('code.sample')),
 			Node.p(Translator.get('code.security.group')),
 			Node.pre(Node.code({className: 'language-java'}, 'new Api("/api/test", "GET")\n\t.allowGroup("Alpha Team") // allow group\n\t.denyGroup("Beta Team") // deny group'
-				+ '\n\t.process((data, user) -&gt; {\n\t\tif (user.isMemberOf("Zeta Team")) // manual group check\n\t\t...\n\t});')),
+				+ '\n\t.process((data, user) -> {\n\t\tif (user.isMemberOf("Zeta Team")) // manual group check\n\t\t...\n\t});')),
 			Node.p(Node.a({href: "https://uniqorn.dev/doc#auth-api", target: "_blank"}, Translator.get('code.doc'))),
 			Node.p(Node.a({href: "https://uniqorn.dev/javadoc#api-allow", target: "_blank"}, Translator.get('code.javadoc')))
 		]);
@@ -484,7 +484,7 @@ class SecurityPage extends Page
 			{
 				self.dom.classList.remove('wait');
 				if( error.response && error.response.error && error.response.error.message )
-					Notify.error(safeHtml(error.response.error.message));
+					Notify.error(error.response.error.message);
 				else
 					Notify.error(Translator.get('security.consumer.error'));
 			});
@@ -516,12 +516,12 @@ class SecurityPage extends Page
 
 			Node.append(div,
 			[
-				Node.h2(safeHtml(user.name)),
+				Node.h2(user.name),
 				Node.div(Node.div({className: 'detail'}, [
 					Node.p([
 						Node.span({className: 'title'}, Translator.get('security.consumer.login')),
 						enabled
-							? Node.span({className: 'value'}, safeHtml(user.login))
+							? Node.span({className: 'value'}, user.login)
 							: Node.span({className: 'value'}, Translator.get('security.consumer.login.anonymous'))
 					])
 				])),
@@ -532,7 +532,7 @@ class SecurityPage extends Page
 						Node.span({className: 'icon', click: () => { self.editGroups(user.id, user.groups, m); }, dataset: {tooltip: Translator.get('update')}}, 'edit'),
 					]) : null
 				]),
-				Node.ol({classList: 'short'}, result.response.groups.map(g => Node.li({className: 'card'}, [Node.span({className: 'icon'}, 'group'), safeHtml(g.name)]))),
+				Node.ol({classList: 'short'}, result.response.groups.map(g => Node.li({className: 'card'}, [Node.span({className: 'icon'}, 'group'), g.name]))),
 				Node.p([
 					Translator.get('security.consumer.roles'),
 					config.user.level === 'manager' ? Node.div({className: 'small_action'},
@@ -540,7 +540,7 @@ class SecurityPage extends Page
 						Node.span({className: 'icon', click: () => { self.editRoles(user.id, user.roles, m); }, dataset: {tooltip: Translator.get('update')}}, 'edit'),
 					]) : null
 				]),
-				Node.ol({classList: 'short'}, result.response.roles.map(r => Node.li({className: 'card'}, [Node.span({className: 'icon'}, 'badge'), safeHtml(r.name)]))),
+				Node.ol({classList: 'short'}, result.response.roles.map(r => Node.li({className: 'card'}, [Node.span({className: 'icon'}, 'badge'), r.name]))),
 				Node.p([
 					Translator.get('security.consumer.tags'),
 					config.user.level === 'manager' ? Node.div({className: 'small_action'},
@@ -551,7 +551,7 @@ class SecurityPage extends Page
 				Node.ol({classList: 'short'}, tagKeys.map(k => Node.li({className: 'card'},
 				[
 					Node.span({className: 'icon'}, 'label'),
-					Node.span([safeHtml(k), ': ', safeHtml(String(tags[k]))])
+					Node.span([k, ': ', String(tags[k])])
 				]))),
 				config.user.level === 'manager' ? Node.div({className: 'action'},
 				[
@@ -570,7 +570,7 @@ class SecurityPage extends Page
 						{
 							self.dom.classList.remove('wait');
 							if( error.response && error.response.error && error.response.error.message )
-								Notify.error(safeHtml(error.response.error.message));
+								Notify.error(error.response.error.message);
 							else
 								Notify.error(Translator.get('security.consumer.reveal.error'));
 						});
@@ -593,7 +593,7 @@ class SecurityPage extends Page
 							{
 								self.dom.classList.remove('wait');
 								if( error.response && error.response.error && error.response.error.message )
-									Notify.error(safeHtml(error.response.error.message));
+									Notify.error(error.response.error.message);
 								else
 									Notify.error(Translator.get('security.consumer.rotate.error'));
 							});
@@ -628,7 +628,7 @@ class SecurityPage extends Page
 							{
 								self.dom.classList.remove('wait');
 								if( error.response && error.response.error && error.response.error.message )
-									Notify.error(safeHtml(error.response.error.message));
+									Notify.error(error.response.error.message);
 								else
 									Notify.error(Translator.get('security.consumer.enable.error'));
 							});
@@ -653,7 +653,7 @@ class SecurityPage extends Page
 							{
 								self.dom.classList.remove('wait');
 								if( error.response && error.response.error && error.response.error.message )
-									Notify.error(safeHtml(error.response.error.message));
+									Notify.error(error.response.error.message);
 								else
 									Notify.error(Translator.get('security.consumer.reset.error'));
 							});
@@ -678,7 +678,7 @@ class SecurityPage extends Page
 							{
 								self.dom.classList.remove('wait');
 								if( error.response && error.response.error && error.response.error.message )
-									Notify.error(safeHtml(error.response.error.message));
+									Notify.error(error.response.error.message);
 								else
 									Notify.error(Translator.get('security.consumer.anonymize.error'));
 							});
@@ -708,7 +708,7 @@ class SecurityPage extends Page
 							{
 								self.dom.classList.remove('wait');
 								if( error.response && error.response.error && error.response.error.message )
-									Notify.error(safeHtml(error.response.error.message));
+									Notify.error(error.response.error.message);
 								else
 									Notify.error(Translator.get('security.consumer.delete.error'));
 							});
@@ -734,7 +734,7 @@ class SecurityPage extends Page
 							{
 								self.dom.classList.remove('wait');
 								if( error.response && error.response.error && error.response.error.message )
-									Notify.error(safeHtml(error.response.error.message));
+									Notify.error(error.response.error.message);
 								else
 									Notify.error(Translator.get('security.consumer.rename.error'));
 							});
@@ -745,7 +745,7 @@ class SecurityPage extends Page
 		}, (error) =>
 		{
 			if( error.response && error.response.error && error.response.error.message )
-				Notify.error(safeHtml(error.response.error.message));
+				Notify.error(error.response.error.message);
 			else
 				Notify.error(Translator.get('fetch.error'));
 			m.nok();
@@ -817,7 +817,7 @@ class SecurityPage extends Page
 					{
 						self.dom.classList.remove('wait');
 						if( error.response && error.response.error && error.response.error.message )
-							Notify.error(safeHtml(error.response.error.message));
+							Notify.error(error.response.error.message);
 						else
 							Notify.error(Translator.get('security.consumer.tag.error'));
 					});
@@ -839,7 +839,7 @@ class SecurityPage extends Page
 			Node.h2(Translator.get('code.sample')),
 			Node.p(Translator.get('code.security.user')),
 			Node.pre(Node.code({className: 'language-java'}, 'new Api("/api/test", "GET")\n\t.allowUser("Bob") // allow user\n\t.denyUser("Alice") // deny user'
-				+ '\n\t.process((data, user) -&gt; {\n\t\tif (user.name().equals("John Doe")) // manual user check\n\t\t...\n\t});')),
+				+ '\n\t.process((data, user) -> {\n\t\tif (user.name().equals("John Doe")) // manual user check\n\t\t...\n\t});')),
 			Node.p(Node.a({href: "https://uniqorn.dev/doc#auth-api", target: "_blank"}, Translator.get('code.doc'))),
 			Node.p(Node.a({href: "https://uniqorn.dev/javadoc#api-allow", target: "_blank"}, Translator.get('code.javadoc')))
 		]);
@@ -894,7 +894,7 @@ class SecurityPage extends Page
 					{
 						self.dom.classList.remove('wait');
 						if( error.response && error.response.error && error.response.error.message )
-							Notify.error(safeHtml(error.response.error.message));
+							Notify.error(error.response.error.message);
 						else
 							Notify.error(Translator.get('security.consumer.groups.error'));
 					});
@@ -955,7 +955,7 @@ class SecurityPage extends Page
 					{
 						self.dom.classList.remove('wait');
 						if( error.response && error.response.error && error.response.error.message )
-							Notify.error(safeHtml(error.response.error.message));
+							Notify.error(error.response.error.message);
 						else
 							Notify.error(Translator.get('security.consumer.roles.error'));
 					});
@@ -1006,7 +1006,7 @@ class SecurityPage extends Page
 			{
 				self.dom.classList.remove('wait');
 				if( error.response && error.response.error && error.response.error.message )
-					Notify.error(safeHtml(error.response.error.message));
+					Notify.error(error.response.error.message);
 				else
 					Notify.error(Translator.get('security.user.error'));
 			});
@@ -1027,15 +1027,15 @@ class SecurityPage extends Page
 
 			let user = result.response;
 			div.append(
-				Node.h2(safeHtml(user.name)),
+				Node.h2(user.name),
 				Node.div(Node.div({className: 'detail'}, [
 					Node.p([
 						Node.span({className: 'title'}, Translator.get('security.user.info.login')),
-						Node.span({className: 'value'}, safeHtml(user.login))
+						Node.span({className: 'value'}, user.login)
 					]),
 					Node.p([
 						Node.span({className: 'title'}, Translator.get('security.user.info.name')),
-						Node.span({className: 'text'}, safeHtml(user.name))
+						Node.span({className: 'text'}, user.name)
 					]),
 					Node.p([
 						Node.span({className: 'title'}, Translator.get('security.user.info.level')),
@@ -1064,7 +1064,7 @@ class SecurityPage extends Page
 							{
 								self.dom.classList.remove('wait');
 								if( error.response && error.response.error && error.response.error.message )
-									Notify.error(safeHtml(error.response.error.message));
+									Notify.error(error.response.error.message);
 								else
 									Notify.error(Translator.get('security.user.reset.error'));
 							});
@@ -1094,7 +1094,7 @@ class SecurityPage extends Page
 							{
 								self.dom.classList.remove('wait');
 								if( error.response && error.response.error && error.response.error.message )
-									Notify.error(safeHtml(error.response.error.message));
+									Notify.error(error.response.error.message);
 								else
 									Notify.error(Translator.get('security.user.delete.error'));
 							});
@@ -1125,7 +1125,7 @@ class SecurityPage extends Page
 							{
 								self.dom.classList.remove('wait');
 								if( error.response && error.response.error && error.response.error.message )
-									Notify.error(safeHtml(error.response.error.message));
+									Notify.error(error.response.error.message);
 								else
 									Notify.error(Translator.get('security.user.rename.error'));
 							});
@@ -1136,7 +1136,7 @@ class SecurityPage extends Page
 		}, (error) =>
 		{
 			if( error.response && error.response.error && error.response.error.message )
-				Notify.error(safeHtml(error.response.error.message));
+				Notify.error(error.response.error.message);
 			else
 				Notify.error(Translator.get('fetch.error'));
 			m.nok();
