@@ -2055,7 +2055,7 @@ public class ContributorEndpoints
 					String asset = wwwAsset(data.asString("path"));
 					// looked up before the storage changes, so that a missing repository changes nothing
 					GitRepo.Type repo = repo();
-					s.remove(asset);
+					GitSync.removeAsset(s, asset);
 					Bare.remove(repo.store(), repo.root(),
 						GitSync.www + "/" + asset,
 						user.displayName() + " <" + user.name() + ">",
