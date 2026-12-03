@@ -532,11 +532,8 @@ public class ContributorEndpoints
 				.max(50))
 			.create()
 			.<Rest.Type>cast()
-			.process(data ->
+			.process((data, user) ->
 			{
-				// creating a workspace does not mean we create a GIT folder.
-				// it will be there already present when needed.
-				
 				synchronized(Workspace.class)
 				{
 					if( !Workspace.isName(data.asString("name")) )
@@ -548,6 +545,10 @@ public class ContributorEndpoints
 					if( Registry.of(Workspace.class).get(data.asString("name")) != null )
 						throw new HttpException(400, "Duplicate workspace name");
 					
+					// the workspace folder is committed with its keep file, so that the workspace exists without any endpoint
+					GitRepo.Type repo = repo();
+					Bare.createFile(repo.store(), repo.root(), GitSync.src + "/" + data.asString("name") + "/" + GitSync.KEEP, new byte[0],
+						user.displayName() + " <" + user.name() + ">", "Create workspace", null);
 					Workspace.Type workspace = Factory.of(Workspace.class).get(Workspace.class).create()
 						.name(data.asString("name"))
 						.parameter("prefix", "/" + data.asString("name"));
@@ -868,15 +869,21 @@ public class ContributorEndpoints
 					if( target == null ) throw new HttpException(404, "Unknown workspace");
 					if( !target.hasRelation("endpoints", e) )
 					{
+						List<Workspace.Type> sources = new ArrayList<>();
 						for( Workspace.Type w : Registry.of(Workspace.class) )
 							if( w.hasRelation("endpoints", e) )
+							{
 								w.removeRelation("endpoints", e);
+								sources.add(w);
+							}
 						target.addRelation("endpoints", e);
 						
 						String oldPath = e.valueOf("path").asString();
 						String newPath = GitSync.src + "/" + target.name() + "/" + Paths.get(oldPath).getFileName().toString();
 						Bare.rename(repo.store(), repo.root(), oldPath, newPath, user.displayName() + " <" + user.name() + ">", data.isEmpty("message") ? "Move endpoint" : data.asString("message"), null);
 						e.parameter("path", newPath);
+						// the workspace left without an endpoint exists only with its keep file
+						for( Workspace.Type w : sources ) GitSync.prune(w);
 					}
 				}
 				
@@ -930,7 +937,16 @@ public class ContributorEndpoints
 					
 					GitRepo.Type repo = repo();
 					Bare.remove(repo.store(), repo.root(), e.valueOf("path").asString(), user.displayName() + " <" + user.name() + ">", data.isEmpty("message") ? "Remove endpoint" : data.asString("message"), null);
+					List<Workspace.Type> sources = new ArrayList<>();
+					for( Workspace.Type w : Registry.of(Workspace.class) )
+						if( w.hasRelation("endpoints", e) )
+						{
+							w.removeRelation("endpoints", e);
+							sources.add(w);
+						}
 					Registry.of(uniqorn.Endpoint.class).remove(e);
+					// the workspace left without an endpoint exists only with its keep file
+					for( Workspace.Type w : sources ) GitSync.prune(w);
 					return Data.map().put("success", true);
 				}
 			})
