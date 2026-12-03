@@ -154,7 +154,8 @@ public class ManagerEndpoints
 			{
 				synchronized(_Role.class)
 				{
-					if( Registry.of(Role.class).size() >= Manager.of(Config.class).get(Api.class, "roles").asInt() )
+					// the quota counts the roles of the customer, never the internal ones of the platform
+					if( Registry.of(Role.class).filter(r -> !r.internal()).size() >= Manager.of(Config.class).get(Api.class, "roles").asInt() )
 						throw new HttpException(429, "Maximum number of roles reached");
 					
 					if( Registry.of(Role.class).get(data.asString("name")) != null )
@@ -263,7 +264,8 @@ public class ManagerEndpoints
 			{
 				synchronized(_Group.class)
 				{
-					if( Registry.of(Group.class).size() >= Manager.of(Config.class).get(Api.class, "groups").asInt() )
+					// the quota counts the groups of the customer, never the internal ones of the platform
+					if( Registry.of(Group.class).filter(g -> !g.internal()).size() >= Manager.of(Config.class).get(Api.class, "groups").asInt() )
 						throw new HttpException(429, "Maximum number of groups reached");
 					
 					if( Registry.of(Group.class).get(data.asString("name")) != null )
