@@ -502,12 +502,9 @@ public class ContributorEndpoints
 					if( Registry.of(Workspace.class).get(data.asString("name")) != null )
 						throw new HttpException(400, "Duplicate workspace name");
 					
-					// normalize prefix
-					String prefix = storagePath(data.asString("name"));
-					
 					Workspace.Type workspace = Factory.of(Workspace.class).get(Workspace.class).create()
 						.name(data.asString("name"))
-						.parameter("prefix", "/" + prefix);
+						.parameter("prefix", "/" + data.asString("name"));
 					
 					return Data.map().put("id", workspace.id());
 				}
