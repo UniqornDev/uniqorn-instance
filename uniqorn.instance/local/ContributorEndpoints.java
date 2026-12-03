@@ -12,6 +12,7 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
@@ -37,8 +38,10 @@ import aeonics.manager.Security;
 import aeonics.http.Endpoint.Rest;
 import aeonics.template.Factory;
 import aeonics.template.Parameter;
+import aeonics.util.Json;
 import aeonics.util.StringUtils;
 import aeonics.util.Tuples.Quadruple;
+import aeonics.util.Tuples.Triple;
 import aeonics.util.Tuples.Tuple;
 import uniqorn.*;
 import uniqorn.internal.GitSync;
@@ -90,6 +93,49 @@ public class ContributorEndpoints
 		String asset = path == null ? null : GitSync.assetPath(GitSync.www + "/" + path);
 		if( asset == null ) throw new HttpException(400, "Invalid file path: directory entries, control or format characters, backslashes and empty, '.' or '..' segments are not allowed");
 		return asset;
+	}
+
+	/**
+	 * Commits a change of the www folder, then applies that commit to the app storage through the same handler as a
+	 * push, so that the files git holds are only ever written from git. Both run under the lock of the repository
+	 * store, so that two changes are applied in the order of their commits.
+	 * @param repo the instance repository
+	 * @param commit the change to commit
+	 * @return true if a commit was made
+	 * @throws HttpException 400 if git refuses the change, nothing is changed; 500 if there is no app storage, nothing
+	 * is changed, or if the change is committed but the app storage could not apply it
+	 */
+	private static boolean commitWww(GitRepo.Type repo, Runnable commit)
+	{
+		if( GitSync.appStorage == null ) throw new HttpException(500, "No app storage");
+		synchronized( repo.store() )
+		{
+			String before = Bare.latestCommit(repo.store(), repo.root(), null);
+			try { commit.run(); }
+			catch(IllegalArgumentException e) { throw new HttpException(400, e.getMessage()); }
+			String after = Bare.latestCommit(repo.store(), repo.root(), null);
+			if( Objects.equals(before, after) ) return false;
+			applyWww(Bare.affectedFiles(repo.store(), repo.root(), before, after));
+			return true;
+		}
+	}
+
+	/**
+	 * Applies the files of a commit of the www folder to the app storage through the push handler
+	 * @param changes the files of the commit (repository path, previous content, new content)
+	 * @throws HttpException 500 if a file is committed but the app storage could not apply it
+	 */
+	private static void applyWww(Set<Triple<String, byte[], byte[]>> changes)
+	{
+		String report = GitSync.apply(changes);
+		for( String line : report.split("\n") )
+		{
+			if( !line.startsWith("[@Uniqorn] ") ) continue;
+			Data status = Json.decode(line.substring("[@Uniqorn] ".length()));
+			if( "error".equals(status.asString("status")) )
+				throw new HttpException(500, "The file is committed but the app storage could not apply it: "
+					+ Objects.requireNonNullElse(status.asString("error"), "unknown error"));
+		}
 	}
 
 	/**
@@ -2007,13 +2053,9 @@ public class ContributorEndpoints
 				{
 					// the same rule as on push decides whether the file is accepted, and where
 					String asset = wwwAsset(data.asString("path"));
-					// looked up before the storage changes, so that a missing repository changes nothing
 					GitRepo.Type repo = repo();
-					s.put(asset, content);
-					Bare.createFile(repo.store(), repo.root(),
-						GitSync.www + "/" + asset,
-						content, user.displayName() + " <" + user.name() + ">",
-						"Update " + asset, null);
+					commitWww(repo, () -> Bare.createFile(repo.store(), repo.root(), GitSync.www + "/" + asset, content,
+						user.displayName() + " <" + user.name() + ">", "Update " + asset, null));
 				}
 				else
 					s.put(storagePath(data.asString("path")), content);
@@ -2050,13 +2092,12 @@ public class ContributorEndpoints
 				{
 					// the same rule as on push decides which file is named
 					String asset = wwwAsset(data.asString("path"));
-					// looked up before the storage changes, so that a missing repository changes nothing
 					GitRepo.Type repo = repo();
-					GitSync.removeAsset(s, asset);
-					Bare.remove(repo.store(), repo.root(),
-						GitSync.www + "/" + asset,
-						user.displayName() + " <" + user.name() + ">",
-						"Remove " + asset, null);
+					// only the files git holds are removed, a whole folder included: the files the endpoints wrote in the
+					// app storage are not in the repository, and stay
+					if( !commitWww(repo, () -> Bare.remove(repo.store(), repo.root(), GitSync.www + "/" + asset,
+						user.displayName() + " <" + user.name() + ">", "Remove " + asset, null)) )
+						throw new HttpException(404, "Not in the repository");
 				}
 				else
 					s.remove(storagePath(data.asString("path")));
