@@ -86,7 +86,9 @@ public class AdminEndpoints
 			if( !auth.startsWith("Bearer ") ) throw new HttpException(401, "Unauthorized");
 			checkCredentials(auth.substring(7), data.get("mfa"));
 			
-			if( Registry.of(User.class).filter(u -> u.hasRole(uniqorn.internal.Globals.ROLE_MANAGER) && !u.hasRole(Role.SUPERADMIN)).size() >= Manager.of(Config.class).get(uniqorn.Api.class, "users").asInt() )
+			// the users quota counts the managers and the contributors, never the superadmin
+			if( Registry.of(User.class).filter(u -> !u.hasRole(Role.SUPERADMIN) && (u.hasRole(uniqorn.internal.Globals.ROLE_MANAGER)
+				|| u.hasRole(uniqorn.internal.Globals.ROLE_CONTRIBUTOR))).size() >= Manager.of(Config.class).get(uniqorn.Api.class, "users").asInt() )
 				throw new HttpException(429, "Maximum number of users reached");
 
 			// the login is the name of the user, trimmed then checked against its parameter limits, unique in any letter case
