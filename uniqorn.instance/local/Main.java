@@ -665,7 +665,8 @@ public class Main extends Plugin
 			final Endpoint.Type x = e;
 			Manager.of(Executor.class).normal(() -> 
 			{
-				try { x.updateHead(); }
+				// under the lock of the repository store first, the order a push takes the locks in
+				try { synchronized( Constants.gitRepo().store() ) { x.updateHead(); } }
 				catch(Exception ex)
 				{
 					Manager.of(Logger.class).warning(Endpoint.class, "Recompile endpoint {} failed with {}", x.id(), ex);

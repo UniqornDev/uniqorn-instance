@@ -38,6 +38,7 @@ import aeonics.manager.Security;
 import aeonics.http.Endpoint.Rest;
 import aeonics.template.Factory;
 import aeonics.template.Parameter;
+import aeonics.util.Functions;
 import aeonics.util.Json;
 import aeonics.util.StringUtils;
 import aeonics.util.Tuples.Quadruple;
@@ -93,6 +94,23 @@ public class ContributorEndpoints
 		String asset = path == null ? null : GitSync.assetPath(GitSync.www + "/" + path);
 		if( asset == null ) throw new HttpException(400, "Invalid file path: directory entries, control or format characters, backslashes and empty, '.' or '..' segments are not allowed");
 		return asset;
+	}
+
+	/**
+	 * Runs a change of the workspaces or endpoints under the lock of the repository store first, then under the lock of
+	 * its kind: the order a push takes them in, so that a push and a change made here never wait on each other in
+	 * reverse order
+	 * @param kind the workspace or endpoint class, the lock of that kind
+	 * @param change the change
+	 * @return the answer of the change
+	 * @throws Exception if the change fails
+	 */
+	private static Data locked(Class<?> kind, Functions.Supplier<Data> change) throws Exception
+	{
+		synchronized( repo().store() )
+		{
+			synchronized( kind ) { return change.get(); }
+		}
 	}
 
 	/**
@@ -534,11 +552,11 @@ public class ContributorEndpoints
 			.<Rest.Type>cast()
 			.process((data, user) ->
 			{
-				synchronized(Workspace.class)
+				if( !Workspace.isName(data.asString("name")) )
+					throw new HttpException(400, "Invalid workspace name. Only alphanumeric and '-_.' is allowed, except '.' and '..'");
+				
+				return locked(Workspace.class, () ->
 				{
-					if( !Workspace.isName(data.asString("name")) )
-						throw new HttpException(400, "Invalid workspace name. Only alphanumeric and '-_.' is allowed, except '.' and '..'");
-					
 					if( Registry.of(Workspace.class).size() >= Manager.of(Config.class).get(Api.class, "workspaces").asInt() )
 						throw new HttpException(429, "Maximum number of workspaces reached");
 					
@@ -554,7 +572,7 @@ public class ContributorEndpoints
 						.parameter("prefix", "/" + data.asString("name"));
 					
 					return Data.map().put("id", workspace.id());
-				}
+				});
 			})
 			.url(ROOT + "/workspace")
 			.method("POST")
@@ -589,7 +607,7 @@ public class ContributorEndpoints
 				if( !Workspace.isName(data.asString("name")) )
 					throw new HttpException(400, "Invalid workspace name. Only alphanumeric and '-_.' is allowed, except '.' and '..'");
 				
-				synchronized(Workspace.class)
+				return locked(Workspace.class, () ->
 				{
 					Workspace.Type workspace = Registry.of(Workspace.class).get(data.asString("id"));
 					if( workspace == null ) throw new HttpException(404, "Unknown workspace");
@@ -615,7 +633,7 @@ public class ContributorEndpoints
 					}
 					
 					return Data.map().put("success", true);
-				}
+				});
 			})
 			.url(ROOT + "/workspace/{id}")
 			.method("PUT")
@@ -641,7 +659,7 @@ public class ContributorEndpoints
 			.<Rest.Type>cast()
 			.process((data, user) ->
 			{
-				synchronized(Workspace.class)
+				return locked(Workspace.class, () ->
 				{
 					Workspace.Type workspace = Registry.of(Workspace.class).get(data.asString("id"));
 					if( workspace == null ) throw new HttpException(404, "Unknown workspace");
@@ -651,7 +669,7 @@ public class ContributorEndpoints
 					
 					Registry.of(Workspace.class).remove(data.asString("id"));
 					return Data.map().put("success", true);
-				}
+				});
 			})
 			.url(ROOT + "/workspace/{id}")
 			.method("DELETE")
@@ -779,7 +797,7 @@ public class ContributorEndpoints
 			.<Rest.Type>cast()
 			.process((data, user) ->
 			{
-				synchronized(uniqorn.Endpoint.class)
+				return locked(uniqorn.Endpoint.class, () ->
 				{
 					if( Registry.of(uniqorn.Endpoint.class).size() >= Manager.of(Config.class).get(Api.class, "endpoints").asInt() )
 						throw new HttpException(429, "Maximum number of endpoints reached");
@@ -813,7 +831,7 @@ public class ContributorEndpoints
 					}
 					
 					return result;
-				}
+				});
 			})
 			.url(ROOT + "/endpoint")
 			.method("POST")
@@ -857,54 +875,56 @@ public class ContributorEndpoints
 			.<Rest.Type>cast()
 			.process((data, user) ->
 			{
-				uniqorn.Endpoint.Type e = Registry.of(uniqorn.Endpoint.class).get(data.asString("id"));
-				if( e == null || !(e instanceof uniqorn.Endpoint.Type)) throw new HttpException(404, "Unknown endpoint");
-				
-				// looked up once, before any change, and only when a git operation may follow
-				GitRepo.Type repo = data.isEmpty("workspace") && data.isEmpty("code") ? null : repo();
-				
-				if( !data.isEmpty("workspace") )
+				return locked(uniqorn.Endpoint.class, () ->
 				{
-					Workspace.Type target = Registry.of(Workspace.class).get(data.asString("workspace"));
-					if( target == null ) throw new HttpException(404, "Unknown workspace");
-					if( !target.hasRelation("endpoints", e) )
+					uniqorn.Endpoint.Type e = Registry.of(uniqorn.Endpoint.class).get(data.asString("id"));
+					if( e == null || !(e instanceof uniqorn.Endpoint.Type)) throw new HttpException(404, "Unknown endpoint");
+				
+					GitRepo.Type repo = repo();
+				
+					if( !data.isEmpty("workspace") )
 					{
-						List<Workspace.Type> sources = new ArrayList<>();
-						for( Workspace.Type w : Registry.of(Workspace.class) )
-							if( w.hasRelation("endpoints", e) )
-							{
-								w.removeRelation("endpoints", e);
-								sources.add(w);
-							}
-						target.addRelation("endpoints", e);
+						Workspace.Type target = Registry.of(Workspace.class).get(data.asString("workspace"));
+						if( target == null ) throw new HttpException(404, "Unknown workspace");
+						if( !target.hasRelation("endpoints", e) )
+						{
+							List<Workspace.Type> sources = new ArrayList<>();
+							for( Workspace.Type w : Registry.of(Workspace.class) )
+								if( w.hasRelation("endpoints", e) )
+								{
+									w.removeRelation("endpoints", e);
+									sources.add(w);
+								}
+							target.addRelation("endpoints", e);
 						
-						String oldPath = e.valueOf("path").asString();
-						String newPath = GitSync.src + "/" + target.name() + "/" + Paths.get(oldPath).getFileName().toString();
-						Bare.rename(repo.store(), repo.root(), oldPath, newPath, user.displayName() + " <" + user.name() + ">", data.isEmpty("message") ? "Move endpoint" : data.asString("message"), null);
-						e.parameter("path", newPath);
-						// the workspace left without an endpoint exists only with its keep file
-						for( Workspace.Type w : sources ) GitSync.prune(w);
+							String oldPath = e.valueOf("path").asString();
+							String newPath = GitSync.src + "/" + target.name() + "/" + Paths.get(oldPath).getFileName().toString();
+							Bare.rename(repo.store(), repo.root(), oldPath, newPath, user.displayName() + " <" + user.name() + ">", data.isEmpty("message") ? "Move endpoint" : data.asString("message"), null);
+							e.parameter("path", newPath);
+							// the workspace left without an endpoint exists only with its keep file
+							for( Workspace.Type w : sources ) GitSync.prune(w);
+						}
 					}
-				}
 				
-				if( !data.isEmpty("enabled") && e.valueOf("enabled").asBool() != data.asBool("enabled") )
-				{
-					e.parameter("enabled", data.get("enabled"));
-					String path = e.<uniqorn.Endpoint.Type>cast().fullPath();
-					String state = data.asBool("enabled") ? "enabled" : "disabled";
-					if( path.isBlank() )
-						Manager.of(Logger.class).config(Api.class, "Endpoint with source {} (not deployed) state changed to {}", e.valueOf("path"), state);
-					else
-						Manager.of(Logger.class).config(Api.class, "Endpoint {} state changed to {}", path, state);
-				}
+					if( !data.isEmpty("enabled") && e.valueOf("enabled").asBool() != data.asBool("enabled") )
+					{
+						e.parameter("enabled", data.get("enabled"));
+						String path = e.<uniqorn.Endpoint.Type>cast().fullPath();
+						String state = data.asBool("enabled") ? "enabled" : "disabled";
+						if( path.isBlank() )
+							Manager.of(Logger.class).config(Api.class, "Endpoint with source {} (not deployed) state changed to {}", e.valueOf("path"), state);
+						else
+							Manager.of(Logger.class).config(Api.class, "Endpoint {} state changed to {}", path, state);
+					}
 				
-				if( !data.isEmpty("code") )
-				{
-					Bare.createFile(repo.store(), repo.root(), e.valueOf("path").asString(), data.asString("code").getBytes(StandardCharsets.ISO_8859_1), user.displayName() + " <" + user.name() + ">", data.isEmpty("message") ? "Update endpoint" : data.asString("message"), null);
-					e.updateHead();
-				}
+					if( !data.isEmpty("code") )
+					{
+						Bare.createFile(repo.store(), repo.root(), e.valueOf("path").asString(), data.asString("code").getBytes(StandardCharsets.ISO_8859_1), user.displayName() + " <" + user.name() + ">", data.isEmpty("message") ? "Update endpoint" : data.asString("message"), null);
+						e.updateHead();
+					}
 				
-				return Data.map().put("success", true);
+					return Data.map().put("success", true);
+				});
 			})
 			.url(ROOT + "/endpoint/{id}")
 			.method("PUT")
@@ -930,7 +950,7 @@ public class ContributorEndpoints
 			.<Rest.Type>cast()
 			.process((data, user) ->
 			{
-				synchronized(uniqorn.Endpoint.class)
+				return locked(uniqorn.Endpoint.class, () ->
 				{
 					uniqorn.Endpoint.Type e = Registry.of(uniqorn.Endpoint.class).get(data.asString("id"));
 					if( e == null || !(e instanceof uniqorn.Endpoint.Type) ) throw new HttpException(404, "Unknown endpoint");
@@ -948,7 +968,7 @@ public class ContributorEndpoints
 					// the workspace left without an endpoint exists only with its keep file
 					for( Workspace.Type w : sources ) GitSync.prune(w);
 					return Data.map().put("success", true);
-				}
+				});
 			})
 			.url(ROOT + "/endpoint/{id}")
 			.method("DELETE")
