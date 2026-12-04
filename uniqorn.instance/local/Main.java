@@ -728,6 +728,28 @@ public class Main extends Plugin
 	}
 	
 	/**
+	 * Returns the name of the log file of a day
+	 * @param day the day, in UTC
+	 * @return the file name
+	 */
+	private static String dayFile(ZonedDateTime day)
+	{
+		return String.format("%04d-%02d-%02d.log", day.getYear(), day.getMonthValue(), day.getDayOfMonth());
+	}
+	
+	/**
+	 * Reports a failed log rotation, deliberately not through the Logger: a failed rotation may mean the logs
+	 * themselves are broken, so the alert goes to another channel (stderr)
+	 * @param what the file or folder the rotation failed on
+	 * @param e the failure
+	 */
+	private static void rotationFailed(String what, Exception e)
+	{
+		System.err.println("Uniqorn log rotation failed on " + what + ": " + e);
+		e.printStackTrace();
+	}
+	
+	/**
 	 * Opens the log file of a day in append mode, the logs folder created if needed, and closes the writer it
 	 * replaces, whose failure to close is ignored
 	 * @param output the current file name and writer, both replaced
@@ -778,13 +800,11 @@ public class Main extends Plugin
 					if( message == null || !message.content().asString("type").equals(Api.class.getName()) )
 						return;
 					
-					ZonedDateTime now = Instant.ofEpochMilli(System.currentTimeMillis()).atZone(ZoneOffset.UTC);
-					String name = String.format("%04d", now.getYear()) + "-" + 
-							String.format("%02d", now.getMonthValue()) + "-" + 
-							String.format("%02d", now.getDayOfMonth()) + ".log";
-					
 					synchronized(output)
-					{	
+					{
+						// the day is read under the lock: a line never reopens a day file the rotation has just archived
+						String name = dayFile(Instant.ofEpochMilli(System.currentTimeMillis()).atZone(ZoneOffset.UTC));
+
 						if( output.a == null || !output.a.equals(name) || output.b == null )
 							openLog(output, name);
 						
@@ -812,46 +832,52 @@ public class Main extends Plugin
 		
 		previous.link("data", logToFile, "data");
 		
+		// the day files are named after the UTC day: they are rotated once a day at UTC midnight, every one but the file of
+		// the current day, which is still being written
 		Manager.of(Scheduler.class).every(Task.of("Uniqorn Log Rotate", (now) -> 
 		{
-			try
+			// no root storage: the boot already reported it, there is nothing to rotate
+			Storage.Type s = Registry.of(Storage.class).get(Constants.ROOT_STORAGE);
+			if( s == null ) return;
+			String folder = Manager.of(Config.class).get(Api.class, "logs").asString();
+			boolean failed = false;
+			synchronized(output)
 			{
-				synchronized(output)
+				String current = dayFile(Instant.ofEpochMilli(System.currentTimeMillis()).atZone(ZoneOffset.UTC));
+				Collection<String> files;
+				try { files = s.tree(folder + "/"); }
+				catch(Exception e) { rotationFailed(folder, e); return; }
+				
+				for( String file : files )
 				{
-					// rotate logs
-					// no root storage: the boot already reported it, there is nothing to rotate
-					Storage.Type s = Registry.of(Storage.class).get(Constants.ROOT_STORAGE);
-					if( s == null ) return;
-					Collection<String> files = s.tree(Manager.of(Config.class).get(Api.class, "logs").asString() + "/");
-					for( String file : files )
+					String zname = StringUtils.substring(file, 0, -4) + ".zip";
+					if( !file.endsWith(".log") || file.equals(current) || s.containsEntry(folder + "/" + zname) ) continue;
+					
+					// a failure on one file leaves it for the next rotation, the others are rotated
+					try
 					{
-						String zname = StringUtils.substring(file, 0, -4) + ".zip";
-						if( file.endsWith(".log") && !s.containsEntry(zname) )
+						if( file.equals(output.a) && output.b != null )
 						{
-							if( output.b != null ) { output.b.close(); output.b = null; }
-							
-							ByteArrayOutputStream out = new ByteArrayOutputStream();
-							try( ZipOutputStream zip = new ZipOutputStream(out) )
-							{
-								zip.putNextEntry(new ZipEntry(file));
-								zip.write(s.get(Manager.of(Config.class).get(Api.class, "logs").asString() + "/" + file));
-								zip.finish();
-							}
-							s.put(Manager.of(Config.class).get(Api.class, "logs").asString() + "/" + zname, out.toByteArray());
-							s.remove(Manager.of(Config.class).get(Api.class, "logs").asString() + "/" + file);
+							try { output.b.close(); }
+							catch(IOException e) { /* the writer is dropped either way */ }
+							output.b = null;
 						}
+						
+						ByteArrayOutputStream out = new ByteArrayOutputStream();
+						try( ZipOutputStream zip = new ZipOutputStream(out) )
+						{
+							zip.putNextEntry(new ZipEntry(file));
+							zip.write(s.get(folder + "/" + file));
+							zip.finish();
+						}
+						s.put(folder + "/" + zname, out.toByteArray());
+						s.remove(folder + "/" + file);
 					}
+					catch(Exception e) { rotationFailed(folder + "/" + file, e); failed = true; }
 				}
-				Manager.of(Logger.class).info(Api.class, "Logs rotated");
 			}
-			catch(Exception e)
-			{
-				// deliberately not through the Logger: a failed rotation may mean the logs themselves are broken,
-				// so the alert goes to another channel (stderr)
-				System.err.println("Uniqorn log rotation failed: " + e);
-				e.printStackTrace();
-			}
-		}), 1, ChronoUnit.DAYS, ZonedDateTime.now().truncatedTo(ChronoUnit.DAYS));
+			if( !failed ) Manager.of(Logger.class).info(Api.class, "Logs rotated");
+		}), 1, ChronoUnit.DAYS, ZonedDateTime.now(ZoneOffset.UTC).truncatedTo(ChronoUnit.DAYS).plusDays(1));
 		
 		Manager.of(Config.class).set(Monitor.class, "enabled", true);
 	}
