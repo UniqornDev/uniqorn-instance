@@ -464,7 +464,7 @@ public class Main extends Plugin
 			if( path.equals("/ae") || path.startsWith("/ae/") 
 				|| path.equals("/oauth") || path.startsWith("/oauth/")
 				|| path.equals("/panel") || path.startsWith("/panel/")
-				|| path.equals("/.well-known") || path.startsWith("/.well-known") )
+				|| path.equals("/.well-known") || path.startsWith("/.well-known/") )
 				return null;
 
 			long start = System.nanoTime();
