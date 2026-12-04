@@ -727,6 +727,28 @@ public class Main extends Plugin
 		Manager.of(Config.class).set(Monitor.class, "enabled", true);
 	}
 	
+	/**
+	 * Opens the log file of a day in append mode, the logs folder created if needed, and closes the writer it
+	 * replaces, whose failure to close is ignored
+	 * @param output the current file name and writer, both replaced
+	 * @param name the file name of the day
+	 * @throws IOException if the file cannot be opened
+	 */
+	private static void openLog(Tuple<String, BufferedWriter> output, String name) throws IOException
+	{
+		String folder = Manager.of(Config.class).get(Api.class, "rootstorage").asString() + "/" + Manager.of(Config.class).get(Api.class, "logs").asString();
+		Files.createDirectories(Path.of(folder));
+		if( output.b != null )
+		{
+			try { output.b.close(); }
+			catch(IOException e) { /* the old writer is dropped either way */ }
+		}
+		// left null if the open fails, so that the next message opens it again
+		output.b = null;
+		output.b = new BufferedWriter(new FileWriter(folder + "/" + name, true));
+		output.a = name;
+	}
+	
 	private void setupLogs()
 	{
 		if( Manager.of(Config.class).get(Api.class, "plan").asString().equals(Constants.PLAN_TRIAL) )
@@ -764,19 +786,7 @@ public class Main extends Plugin
 					synchronized(output)
 					{	
 						if( output.a == null || !output.a.equals(name) || output.b == null )
-						{
-							Files.createDirectories(
-								Path.of(Manager.of(Config.class).get(Api.class, "rootstorage").asString(),
-								Manager.of(Config.class).get(Api.class, "logs").asString())
-								);
-							if( output.b != null ) output.b.close();
-							output.b = new BufferedWriter(new FileWriter(
-								Manager.of(Config.class).get(Api.class, "rootstorage").asString() + "/" + 
-								Manager.of(Config.class).get(Api.class, "logs").asString() + "/" +
-								name, true
-								));
-							output.a = name;
-						}
+							openLog(output, name);
 						
 						try
 						{
@@ -786,18 +796,11 @@ public class Main extends Plugin
 						}
 						catch(IOException e)
 						{
-							// retry once
-							Files.createDirectories(
-								Path.of(Manager.of(Config.class).get(Api.class, "rootstorage").asString(),
-								Manager.of(Config.class).get(Api.class, "logs").asString())
-								);
-							output.b = new BufferedWriter(new FileWriter(
-								Manager.of(Config.class).get(Api.class, "rootstorage").asString() + "/" + 
-								Manager.of(Config.class).get(Api.class, "logs").asString() + "/" +
-								name, true
-								));
+							// retry once, on a writer opened again
+							openLog(output, name);
 							output.b.write(message.content().toString());
 							output.b.newLine();
+							output.b.flush();
 						}
 					}
 				}
