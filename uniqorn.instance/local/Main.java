@@ -11,6 +11,7 @@ import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -27,6 +28,7 @@ import aeonics.entity.security.Policy;
 import aeonics.entity.security.Role;
 import aeonics.entity.security.Rule;
 import aeonics.entity.security.User;
+import aeonics.jit.policy.References;
 import aeonics.manager.*;
 import aeonics.manager.Lifecycle.Phase;
 import aeonics.manager.Scheduler.Task;
@@ -618,6 +620,36 @@ public class Main extends Plugin
 		return ALLOWED_TYPES.contains(nested < 0 ? type : type.substring(0, nested));
 	}
 
+	/**
+	 * Checks the types and members referenced by compiled endpoint code against the allowed packages and types
+	 * and the denied list.
+	 * @param references the references of the compiled code
+	 * @throws HttpException 422 naming each refused type or member once, in the order found
+	 */
+	private static void inspect(References references)
+	{
+		Set<String> refused = new LinkedHashSet<String>();
+
+		// an interface leaves no trace among the invoked members: it has no constructor to chain
+		// to, and a call to an inherited default method is compiled against the implementing class
+		// the implemented interfaces follow the same rule as the invoked members
+		for( String type : references.interfaces() )
+			if( !isAllowed(type, references.module()) || isDenied(type) )
+				refused.add(type);
+
+		for( String member : references.invoked() )
+		{
+			String type = member.substring(0, member.lastIndexOf('.'));
+			if( !isAllowed(type, references.module()) )
+				refused.add(type);
+			else if( isDenied(member) )
+				refused.add(member);
+		}
+
+		if( !refused.isEmpty() )
+			throw new HttpException(422, "Use of restricted type: " + String.join(", ", refused));
+	}
+	
 	private void recompile()
 	{
 		Config config = Manager.of(Config.class);
@@ -628,32 +660,7 @@ public class Main extends Plugin
 			aeonics.jit.policy.Policy.Type policy = new aeonics.jit.policy.Policy().template().create(Data.map())
 				.internal(true)
 				.<aeonics.jit.policy.Policy.Type>cast();
-			policy.inspector(references ->
-			{
-				StringBuilder refused = new StringBuilder();
-
-				// an interface leaves no trace among the invoked members: it has no constructor to chain
-				// to, and a call to an inherited default method is compiled against the implementing class
-				// the implemented interfaces follow the same rule as the invoked members
-				for( String type : references.interfaces() )
-					if( !isAllowed(type, references.module()) || isDenied(type) )
-						refused.append(refused.length() > 0 ? ", " : "").append(type);
-
-				for( String member : references.invoked() )
-				{
-					String type = member.substring(0, member.lastIndexOf('.'));
-					if( !isAllowed(type, references.module()) )
-					{
-						refused.append(refused.length() > 0 ? ", " : "").append(type);
-						continue;
-					}
-					if( isDenied(member) )
-						refused.append(refused.length() > 0 ? ", " : "").append(member);
-				}
-
-				if( refused.length() > 0 )
-					throw new HttpException(422, "Use of restricted type: " + refused.toString());
-			});
+			policy.inspector(Main::inspect);
 			config.set(Api.class, "policy", policy.id());
 		}
 		else
