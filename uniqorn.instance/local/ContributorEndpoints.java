@@ -273,6 +273,20 @@ public class ContributorEndpoints
 		_App.register();
 	}
 	
+	/**
+	 * The bytes of a submitted text. A request body is read as octets, one char per byte, so a text is stored as
+	 * those octets; a char above U+00FF only comes from a JSON escape, which gives characters: such a text is
+	 * stored as UTF-8, since one byte per char cannot hold it.
+	 * @param text the submitted text
+	 * @return its bytes
+	 */
+	private static byte[] bytes(String text)
+	{
+		for( int i = 0; i < text.length(); i++ )
+			if( text.charAt(i) > 0xFF ) return text.getBytes(StandardCharsets.UTF_8);
+		return text.getBytes(StandardCharsets.ISO_8859_1);
+	}
+	
 	// ========================================
 	//
 	// SELF
@@ -807,7 +821,7 @@ public class ContributorEndpoints
 					
 					String path = GitSync.src + "/" + workspace.name() + "/endpoint_" + System.nanoTime() + ".java";
 					GitRepo.Type repo = repo();
-					Bare.createFile(repo.store(), repo.root(),path, data.asString("code").getBytes(StandardCharsets.ISO_8859_1), user.displayName() + " <" + user.name() + ">", data.isEmpty("message") ? "Create endpoint" : data.asString("message"), null);
+					Bare.createFile(repo.store(), repo.root(),path, bytes(data.asString("code")), user.displayName() + " <" + user.name() + ">", data.isEmpty("message") ? "Create endpoint" : data.asString("message"), null);
 					
 					uniqorn.Endpoint.Type endpoint = Factory.of(uniqorn.Endpoint.class).get(uniqorn.Endpoint.class).create(Data.map().put("parameters", Data.map()
 						.put("enabled", true)
@@ -919,7 +933,7 @@ public class ContributorEndpoints
 				
 					if( !data.isEmpty("code") )
 					{
-						Bare.createFile(repo.store(), repo.root(), e.valueOf("path").asString(), data.asString("code").getBytes(StandardCharsets.ISO_8859_1), user.displayName() + " <" + user.name() + ">", data.isEmpty("message") ? "Update endpoint" : data.asString("message"), null);
+						Bare.createFile(repo.store(), repo.root(), e.valueOf("path").asString(), bytes(data.asString("code")), user.displayName() + " <" + user.name() + ">", data.isEmpty("message") ? "Update endpoint" : data.asString("message"), null);
 						e.updateHead();
 					}
 				
@@ -2082,9 +2096,9 @@ public class ContributorEndpoints
 
 				byte[] content;
 				if( data.isMap("file") )
-					content = data.get("file").asString("content").getBytes(StandardCharsets.ISO_8859_1);
+					content = bytes(data.get("file").asString("content"));
 				else
-					content = data.asString("file").getBytes(StandardCharsets.ISO_8859_1);
+					content = bytes(data.asString("file"));
 				if( data.asString("id").equals(Constants.APP_STORAGE) )
 				{
 					// the same rule as on push decides whether the file is accepted, and where
