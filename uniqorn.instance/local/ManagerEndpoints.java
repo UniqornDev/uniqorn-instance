@@ -683,7 +683,7 @@ public class ManagerEndpoints
 				.optional(false))
 			.create()
 			.<Rest.Type>cast()
-			.process(data ->
+			.process((data, caller) ->
 			{
 				synchronized(_User.class)
 				{
@@ -692,6 +692,9 @@ public class ManagerEndpoints
 					
 					Collection<Token> tokens = Manager.of(Security.class).listTokens(user);
 					String value = tokens.stream().findFirst().map(t -> t.value()).orElse(null);
+					// the value is a credential: who read it is kept
+					if( value != null )
+						Manager.of(Logger.class).audit(Security.class, "User {} key read by {}", user.name(), caller.name());
 					
 					return Data.map().put("token", value);
 				}
