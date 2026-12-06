@@ -368,7 +368,7 @@ public class Main extends Plugin
 			ep.<aeonics.http.Endpoint.Rest.Type>cast().process(Data.map()
 				.put("client_id", Constants.PANEL_CLIENT_ID)
 				.put("redirect_uri", "/panel")
-				.put("name", "Instance Panel"));
+				.put("name", "Instance Panel"), User.SYSTEM);
 		}
 		catch(Exception e)
 		{

@@ -114,6 +114,7 @@ public class ManagerEndpoints
 						throw new HttpException(403, "You may not lift code restrictions under current plan");
 
 					Manager.of(Config.class).set(Api.class, "safecode", value);
+					Manager.of(Logger.class).severe(Api.class, "Code restrictions {} by {}", value ? "ENABLED (safe)" : "DISABLED (unsafe)", user.name());
 					Manager.of(Logger.class).audit(Security.class, "Code restrictions {} by {}", value ? "ENABLED (safe)" : "DISABLED (unsafe)", user.name());
 					Manager.of(Snapshot.class).create("auto").await();
 
@@ -974,6 +975,7 @@ public class ManagerEndpoints
 					throw new HttpException(429, "Not available in current plan");
 				
 				Metrics.clear(data.asLong("until"));
+				Manager.of(Logger.class).info(Api.class, "Metrics cleared by " + user.name());
 				Manager.of(Logger.class).audit(Security.class, "Metrics cleared by {}", user.name());
 
 				return Data.map().put("success", true);
@@ -1113,6 +1115,7 @@ public class ManagerEndpoints
 								s.remove(Manager.of(Config.class).get(Api.class, "logs").asString() + "/" + file);
 						}
 					}
+					Manager.of(Logger.class).info(Api.class, "Logs cleared by " + user.name());
 					Manager.of(Logger.class).audit(Security.class, "Logs cleared by {}", user.name());
 					
 					return Data.map().put("success", true);

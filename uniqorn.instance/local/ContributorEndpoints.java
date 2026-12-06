@@ -2126,6 +2126,7 @@ public class ContributorEndpoints
 				}
 				else
 					s.put(storagePath(data.asString("path")), content);
+				Manager.of(Logger.class).audit(Security.class, "Storage {} file {} written by {}", s.name(), data.asString("path"), user.name());
 
 				return Data.map().put("success", true);
 			})
@@ -2168,6 +2169,7 @@ public class ContributorEndpoints
 				}
 				else
 					s.remove(storagePath(data.asString("path")));
+				Manager.of(Logger.class).audit(Security.class, "Storage {} path {} deleted by {}", s.name(), data.asString("path"), user.name());
 
 				return Data.map().put("success", true);
 			})
