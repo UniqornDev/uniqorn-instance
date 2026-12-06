@@ -115,6 +115,7 @@ public class ManagerEndpoints
 
 					Manager.of(Config.class).set(Api.class, "safecode", value);
 					Manager.of(Logger.class).severe(Api.class, "Code restrictions {} by {}", value ? "ENABLED (safe)" : "DISABLED (unsafe)", user.name());
+					Manager.of(Logger.class).audit(Security.class, "Code restrictions {} by {}", value ? "ENABLED (safe)" : "DISABLED (unsafe)", user.name());
 					Manager.of(Snapshot.class).create("auto").await();
 
 					if( value )
@@ -150,7 +151,7 @@ public class ManagerEndpoints
 				.max(50))
 			.create()
 			.<Rest.Type>cast()
-			.process(data ->
+			.process((data, user) ->
 			{
 				synchronized(_Role.class)
 				{
@@ -163,6 +164,7 @@ public class ManagerEndpoints
 					
 					Role.Type role = Factory.of(Role.class).get(Role.class).create()
 						.name(data.asString("name"));
+					Manager.of(Logger.class).audit(Security.class, "Role {} created by {}", role.name(), user.name());
 					
 					return Data.map().put("id", role.id());
 				}
@@ -189,7 +191,7 @@ public class ManagerEndpoints
 				.max(50))
 			.create()
 			.<Rest.Type>cast()
-			.process(data ->
+			.process((data, user) ->
 			{
 				synchronized(_Role.class)
 				{
@@ -202,6 +204,7 @@ public class ManagerEndpoints
 							throw new HttpException(400, "Duplicate role name");
 						role.name(data.asString("name"));
 					}
+					Manager.of(Logger.class).audit(Security.class, "Role {} updated by {}", role.name(), user.name());
 					
 					return Data.map().put("success", true);
 				}
@@ -222,7 +225,7 @@ public class ManagerEndpoints
 				.optional(false))
 			.create()
 			.<Rest.Type>cast()
-			.process(data ->
+			.process((data, user) ->
 			{
 				synchronized(_Role.class)
 				{
@@ -230,6 +233,7 @@ public class ManagerEndpoints
 					if( role == null || role.internal() ) throw new HttpException(404, "Unknown role");
 					
 					Registry.of(Role.class).remove(data.asString("id"));
+					Manager.of(Logger.class).audit(Security.class, "Role {} deleted by {}", role.name(), user.name());
 					return Data.map().put("success", true);
 				}
 			})
@@ -260,7 +264,7 @@ public class ManagerEndpoints
 				.max(50))
 			.create()
 			.<Rest.Type>cast()
-			.process(data ->
+			.process((data, user) ->
 			{
 				synchronized(_Group.class)
 				{
@@ -273,6 +277,7 @@ public class ManagerEndpoints
 					
 					Group.Type group = Factory.of(Group.class).get(Group.class).create()
 						.name(data.asString("name"));
+					Manager.of(Logger.class).audit(Security.class, "Group {} created by {}", group.name(), user.name());
 					
 					return Data.map().put("id", group.id());
 				}
@@ -299,7 +304,7 @@ public class ManagerEndpoints
 				.max(50))
 			.create()
 			.<Rest.Type>cast()
-			.process(data ->
+			.process((data, user) ->
 			{
 				synchronized(_Group.class)
 				{
@@ -312,6 +317,7 @@ public class ManagerEndpoints
 							throw new HttpException(400, "Duplicate group name");
 						group.name(data.asString("name"));
 					}
+					Manager.of(Logger.class).audit(Security.class, "Group {} updated by {}", group.name(), user.name());
 					
 					return Data.map().put("success", true);
 				}
@@ -332,7 +338,7 @@ public class ManagerEndpoints
 				.optional(false))
 			.create()
 			.<Rest.Type>cast()
-			.process(data ->
+			.process((data, user) ->
 			{
 				synchronized(_Group.class)
 				{
@@ -340,6 +346,7 @@ public class ManagerEndpoints
 					if( group == null || group.internal() ) throw new HttpException(404, "Unknown group");
 					
 					Registry.of(Group.class).remove(data.asString("id"));
+					Manager.of(Logger.class).audit(Security.class, "Group {} deleted by {}", group.name(), user.name());
 					return Data.map().put("success", true);
 				}
 			})
@@ -428,7 +435,7 @@ public class ManagerEndpoints
 				.optional(false))
 			.create()
 			.<Rest.Type>cast()
-			.process(data ->
+			.process((data, caller) ->
 			{
 				synchronized(_User.class)
 				{
@@ -469,6 +476,7 @@ public class ManagerEndpoints
 						user.addRelation("roles", Registry.of(Role.class).get(uniqorn.internal.Globals.ROLE_CONTRIBUTOR)).addRelation("groups", Group.USERS);
 					else if( data.asString("type").equals("manager") )
 						user.addRelation("roles", Registry.of(Role.class).get(uniqorn.internal.Globals.ROLE_MANAGER)).addRelation("groups", Group.USERS);
+					Manager.of(Logger.class).audit(Security.class, "User {} created as {} by {}", user.name(), data.asString("type"), caller.name());
 					
 					return Data.map().put("id", user.id());
 				}
@@ -503,7 +511,7 @@ public class ManagerEndpoints
 				.optional(true))
 			.create()
 			.<Rest.Type>cast()
-			.process(data ->
+			.process((data, caller) ->
 			{
 				synchronized(_User.class)
 				{
@@ -535,6 +543,7 @@ public class ManagerEndpoints
 					
 					if( !data.isEmpty("name") )
 						update(user, Data.map().put("parameters", Data.map().put("display_name", data.asString("name"))));
+					Manager.of(Logger.class).audit(Security.class, "User {} updated by {}", user.name(), caller.name());
 					
 					return Data.map().put("success", true);
 				}
@@ -555,7 +564,7 @@ public class ManagerEndpoints
 				.optional(false))
 			.create()
 			.<Rest.Type>cast()
-			.process(data ->
+			.process((data, caller) ->
 			{
 				synchronized(_User.class)
 				{
@@ -568,6 +577,7 @@ public class ManagerEndpoints
 						throw new HttpException(400, "Cannot remove the last manager");
 					
 					Registry.of(User.class).remove(user);
+					Manager.of(Logger.class).audit(Security.class, "User {} deleted by {}", user.name(), caller.name());
 					return Data.map().put("success", true);
 				}
 			})
@@ -593,7 +603,7 @@ public class ManagerEndpoints
 				.optional(false))
 			.create()
 			.<Rest.Type>cast()
-			.process(data ->
+			.process((data, caller) ->
 			{
 				synchronized(_User.class)
 				{
@@ -607,6 +617,7 @@ public class ManagerEndpoints
 						if( g != null && !g.internal() )
 							user.addRelation("groups", g);
 					}
+					Manager.of(Logger.class).audit(Security.class, "User {} groups set by {}", user.name(), caller.name());
 					
 					return Data.map().put("success", true);
 				}
@@ -633,7 +644,7 @@ public class ManagerEndpoints
 				.optional(false))
 			.create()
 			.<Rest.Type>cast()
-			.process(data ->
+			.process((data, caller) ->
 			{
 				synchronized(_User.class)
 				{
@@ -651,6 +662,7 @@ public class ManagerEndpoints
 						if( r != null && !r.internal() )
 							user.addRelation("roles", r);
 					}
+					Manager.of(Logger.class).audit(Security.class, "User {} roles set by {}", user.name(), caller.name());
 					
 					return Data.map().put("success", true);
 				}
@@ -700,7 +712,7 @@ public class ManagerEndpoints
 				.optional(false))
 			.create()
 			.<Rest.Type>cast()
-			.process(data ->
+			.process((data, caller) ->
 			{
 				synchronized(_User.class)
 				{
@@ -713,6 +725,7 @@ public class ManagerEndpoints
 					Provider.Type provider = Registry.of(Provider.class).get(p -> p.type().equals(StringUtils.toLowerCase(Provider.Local.class)));
 					if( provider != null )
 						provider.leave(user);
+					Manager.of(Logger.class).audit(Security.class, "User {} anonymized by {}", user.id(), caller.name());
 					
 					return Data.map().put("success", true);
 				}
@@ -734,7 +747,7 @@ public class ManagerEndpoints
 			.add(loginParameter(false))
 			.create()
 			.<Rest.Type>cast()
-			.process(data ->
+			.process((data, caller) ->
 			{
 				synchronized(_User.class)
 				{
@@ -751,6 +764,7 @@ public class ManagerEndpoints
 					
 					String password = Manager.of(Security.class).randomHash();
 					provider.join(Data.map().put("password", password).put("username", user.name()), user);
+					Manager.of(Logger.class).audit(Security.class, "User {} enabled by {}", user.name(), caller.name());
 					
 					return Data.map().put("password", password);
 				}
@@ -771,7 +785,7 @@ public class ManagerEndpoints
 				.optional(false))
 			.create()
 			.<Rest.Type>cast()
-			.process(data ->
+			.process((data, caller) ->
 			{
 				synchronized(_User.class)
 				{
@@ -797,6 +811,7 @@ public class ManagerEndpoints
 					// remove the second factors
 					for( Multifactor.Type m : Registry.of(Multifactor.class) )
 						m.forget(user);
+					Manager.of(Logger.class).audit(Security.class, "User {} password and second factors reset by {}", user.name(), caller.name());
 					
 					return Data.map().put("password", password);
 				}
@@ -830,7 +845,7 @@ public class ManagerEndpoints
 				.optional(true))
 			.create()
 			.<Rest.Type>cast()
-			.process(data ->
+			.process((data, caller) ->
 			{
 				synchronized(_User.class)
 				{
@@ -845,6 +860,7 @@ public class ManagerEndpoints
 					else
 						attributes.put(data.asString("tag"), data.get("value"));
 					user.parameter("attributes", attributes);
+					Manager.of(Logger.class).audit(Security.class, "User {} tag {} set by {}", user.name(), data.asString("tag"), caller.name());
 					
 					return Data.map().put("success", true);
 				}
@@ -871,7 +887,7 @@ public class ManagerEndpoints
 				.optional(false))
 			.create()
 			.<Rest.Type>cast()
-			.process(data ->
+			.process((data, caller) ->
 			{
 				synchronized(_User.class)
 				{
@@ -891,6 +907,7 @@ public class ManagerEndpoints
 					for( Map.Entry<String, Data> entry : tags.entrySet() )
 						attributes.put(entry.getKey(), entry.getValue().asString());
 					user.parameter("attributes", attributes);
+					Manager.of(Logger.class).audit(Security.class, "User {} tags set by {}", user.name(), caller.name());
 					
 					return Data.map().put("success", true);
 				}
@@ -911,7 +928,7 @@ public class ManagerEndpoints
 				.optional(false))
 			.create()
 			.<Rest.Type>cast()
-			.process(data ->
+			.process((data, caller) ->
 			{
 				synchronized(_User.class)
 				{
@@ -920,6 +937,7 @@ public class ManagerEndpoints
 					
 					Manager.of(Security.class).clearTokens(user);
 					Token token = Manager.of(Security.class).generateToken(user, -1, true, "http", "topic", "mcp");
+					Manager.of(Logger.class).audit(Security.class, "Token of {} rotated by {}", user.name(), caller.name());
 					
 					return Data.map().put("token", token.value());
 				}
@@ -958,6 +976,7 @@ public class ManagerEndpoints
 				
 				Metrics.clear(data.asLong("until"));
 				Manager.of(Logger.class).info(Api.class, "Metrics cleared by " + user.name());
+				Manager.of(Logger.class).audit(Security.class, "Metrics cleared by {}", user.name());
 
 				return Data.map().put("success", true);
 			})
@@ -1097,6 +1116,7 @@ public class ManagerEndpoints
 						}
 					}
 					Manager.of(Logger.class).info(Api.class, "Logs cleared by " + user.name());
+					Manager.of(Logger.class).audit(Security.class, "Logs cleared by {}", user.name());
 					
 					return Data.map().put("success", true);
 				}
@@ -1214,7 +1234,7 @@ public class ManagerEndpoints
 				.optional(true))
 			.create()
 			.<Rest.Type>cast()
-			.process(data ->
+			.process((data, user) ->
 			{
 				int depth = data.isEmpty("depth") ? 1 : data.asInt("depth");
 				if( depth < 0 ) throw new HttpException(400, "Invalid depth");
@@ -1223,6 +1243,7 @@ public class ManagerEndpoints
 				try
 				{
 					int removed = Operations.prune(repo.store(), repo.root(), depth);
+					Manager.of(Logger.class).audit(Security.class, "Git history flattened to depth {} by {}", depth, user.name());
 					return Data.map().put("success", true).put("removed", removed);
 				}
 				catch(Exception e)
@@ -1240,7 +1261,7 @@ public class ManagerEndpoints
 			.description("This endpoint wipes and reinitializes the git repository. All endpoint code is permanently deleted.")
 			.create()
 			.<Rest.Type>cast()
-			.process(data ->
+			.process((data, user) ->
 			{
 				UniqornGitRepo.Type repo = Constants.gitRepo();
 				try
@@ -1266,6 +1287,7 @@ public class ManagerEndpoints
 							}
 						}
 					}
+					Manager.of(Logger.class).audit(Security.class, "Git repository reset by {}", user.name());
 
 					return Data.map().put("success", true);
 				}

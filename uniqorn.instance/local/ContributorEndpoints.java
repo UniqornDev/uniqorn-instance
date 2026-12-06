@@ -342,6 +342,7 @@ public class ContributorEndpoints
 				
 				// invalidate all tokens
 				Manager.of(Security.class).clearTokens(user);
+				Manager.of(Logger.class).audit(Security.class, "Password changed by {}", user.name());
 				
 				return Data.map().put("success", true);
 			})
@@ -378,6 +379,7 @@ public class ContributorEndpoints
 					throw new HttpException(403, "Second factor proof mismatch");
 
 				factor.forget(user);
+				Manager.of(Logger.class).audit(Security.class, "Second factor {} removed by {}", factor.id(), user.name());
 
 				return Data.map().put("success", true);
 			})
@@ -584,6 +586,7 @@ public class ContributorEndpoints
 					Workspace.Type workspace = Factory.of(Workspace.class).get(Workspace.class).create()
 						.name(data.asString("name"))
 						.parameter("prefix", "/" + data.asString("name"));
+					Manager.of(Logger.class).audit(Security.class, "Workspace {} created by {}", workspace.name(), user.name());
 					
 					return Data.map().put("id", workspace.id());
 				});
@@ -645,6 +648,7 @@ public class ContributorEndpoints
 						newPath = GitSync.src + "/" + workspace.name() + "/" + Paths.get(oldPath).getFileName().toString();
 						e.a.parameter("path", newPath);
 					}
+					Manager.of(Logger.class).audit(Security.class, "Workspace {} renamed to {} by {}", workspace.id(), workspace.name(), user.name());
 					
 					return Data.map().put("success", true);
 				});
@@ -682,6 +686,7 @@ public class ContributorEndpoints
 					Bare.remove(repo.store(), repo.root(),GitSync.src + "/" + workspace.name(), user.displayName() + " <" + user.name() + ">", data.isEmpty("message") ? "Remove workspace" : data.asString("message"), null);
 					
 					Registry.of(Workspace.class).remove(data.asString("id"));
+					Manager.of(Logger.class).audit(Security.class, "Workspace {} deleted by {}", workspace.name(), user.name());
 					return Data.map().put("success", true);
 				});
 			})
@@ -843,6 +848,7 @@ public class ContributorEndpoints
 					{
 						result.put("error", (e instanceof HttpException ? ((HttpException)e).data : e.getMessage()));
 					}
+					Manager.of(Logger.class).audit(Security.class, "Endpoint {} created by {}, {}", path, user.name(), result.isNull("error") ? "deployed" : "not deployed");
 					
 					return result;
 				});
@@ -936,6 +942,7 @@ public class ContributorEndpoints
 						Bare.createFile(repo.store(), repo.root(), e.valueOf("path").asString(), bytes(data.asString("code")), user.displayName() + " <" + user.name() + ">", data.isEmpty("message") ? "Update endpoint" : data.asString("message"), null);
 						e.updateHead();
 					}
+					Manager.of(Logger.class).audit(Security.class, "Endpoint {} updated by {}", e.valueOf("path").asString(), user.name());
 				
 					return Data.map().put("success", true);
 				});
@@ -981,6 +988,7 @@ public class ContributorEndpoints
 					Registry.of(uniqorn.Endpoint.class).remove(e);
 					// the workspace left without an endpoint exists only with its keep file
 					for( Workspace.Type w : sources ) GitSync.prune(w);
+					Manager.of(Logger.class).audit(Security.class, "Endpoint {} deleted by {}", e.valueOf("path").asString(), user.name());
 					return Data.map().put("success", true);
 				});
 			})
@@ -1239,7 +1247,7 @@ public class ContributorEndpoints
 				.max(20000))
 			.create()
 			.<Rest.Type>cast()
-			.process(data ->
+			.process((data, user) ->
 			{
 				synchronized(Api.class)
 				{
@@ -1254,6 +1262,8 @@ public class ContributorEndpoints
 					Parameter existing = Manager.of(Config.class).definition(Api.class, key);
 					declareEnv(key, !data.isEmpty("description") ? data.asString("description") : existing != null ? existing.description() : "");
 					Manager.of(Config.class).set(Api.class, key, data.get("value"));
+					// the key only: a value may be a secret
+					Manager.of(Logger.class).audit(Security.class, "Env {} set by {}", data.asString("name"), user.name());
 					return Data.map().put("success", true);
 				}
 			})
@@ -1273,11 +1283,12 @@ public class ContributorEndpoints
 				.optional(false).min(1).max(50))
 			.create()
 			.<Rest.Type>cast()
-			.process(data ->
+			.process((data, user) ->
 			{
 				synchronized(Api.class)
 				{
 					Manager.of(Config.class).remove(Api.class, "env." + data.asString("name"));
+					Manager.of(Logger.class).audit(Security.class, "Env {} removed by {}", data.asString("name"), user.name());
 					return Data.map().put("success", true);
 				}
 			})
@@ -1694,7 +1705,7 @@ public class ContributorEndpoints
 				.optional(true))
 			.create()
 			.<Rest.Type>cast()
-			.process(data ->
+			.process((data, user) ->
 			{
 				Class<? extends Storage> c = Constants.STORAGES.get(data.asString("type"));
 				if( c == null )
@@ -1720,6 +1731,7 @@ public class ContributorEndpoints
 					try { s = Factory.of(Storage.class).get(c).create(Data.map().put("parameters", parameters)); }
 					catch(IllegalArgumentException e) { throw new HttpException(400, e.getMessage() == null ? "Invalid parameters" : e.getMessage()); }
 					s.name(data.asString("name"));
+					Manager.of(Logger.class).audit(Security.class, "Storage {} created by {}", s.name(), user.name());
 					
 					return Data.map().put("id", s.id());
 				}
@@ -1746,7 +1758,7 @@ public class ContributorEndpoints
 				.max(50))
 			.create()
 			.<Rest.Type>cast()
-			.process(data ->
+			.process((data, user) ->
 			{
 				if( data.asString("id").equals(Constants.LOCAL_STORAGE) )
 					throw new HttpException(400, "Cannot update default local storage");
@@ -1764,6 +1776,7 @@ public class ContributorEndpoints
 							throw new HttpException(400, "Duplicate storage name");
 						s.name(data.asString("name"));
 					}
+					Manager.of(Logger.class).audit(Security.class, "Storage {} updated by {}", s.id(), user.name());
 					
 					return Data.map().put("success", true);
 				}
@@ -1784,7 +1797,7 @@ public class ContributorEndpoints
 				.optional(false))
 			.create()
 			.<Rest.Type>cast()
-			.process(data ->
+			.process((data, user) ->
 			{
 				if( data.asString("id").equals(Constants.LOCAL_STORAGE) )
 					throw new HttpException(400, "Cannot remove default local storage");
@@ -1799,6 +1812,7 @@ public class ContributorEndpoints
 					// a storage bound to its own folder takes it along; removed first, so a failure keeps the storage
 					if( s.type().equals("uniqorn.storage.file") ) removeLocation("storages", s.valueOf("root").asString());
 					Registry.of(Storage.class).remove(data.asString("id"));
+					Manager.of(Logger.class).audit(Security.class, "Storage {} deleted by {}", s.name(), user.name());
 					return Data.map().put("success", true);
 				}
 			})
@@ -1864,7 +1878,7 @@ public class ContributorEndpoints
 				.optional(true))
 			.create()
 			.<Rest.Type>cast()
-			.process(data ->
+			.process((data, user) ->
 			{
 				Class<? extends Database> c = Constants.DATABASES.get(data.asString("type"));
 				if( c == null )
@@ -1891,6 +1905,7 @@ public class ContributorEndpoints
 					try { d = Factory.of(Database.class).get(c).create(Data.map().put("parameters", parameters)); }
 					catch(IllegalArgumentException e) { throw new HttpException(400, e.getMessage() == null ? "Invalid parameters" : e.getMessage()); }
 					d.name(data.asString("name"));
+					Manager.of(Logger.class).audit(Security.class, "Database {} created by {}", d.name(), user.name());
 					
 					return Data.map().put("id", d.id());
 				}
@@ -1917,7 +1932,7 @@ public class ContributorEndpoints
 				.max(50))
 			.create()
 			.<Rest.Type>cast()
-			.process(data ->
+			.process((data, user) ->
 			{
 				if( data.asString("id").equals(Constants.LOCAL_DATABASE) )
 					throw new HttpException(400, "Cannot update default local database");
@@ -1933,6 +1948,7 @@ public class ContributorEndpoints
 							throw new HttpException(400, "Duplicate database name");
 						d.name(data.asString("name"));
 					}
+					Manager.of(Logger.class).audit(Security.class, "Database {} updated by {}", d.id(), user.name());
 					
 					return Data.map().put("success", true);
 				}
@@ -1953,7 +1969,7 @@ public class ContributorEndpoints
 				.optional(false))
 			.create()
 			.<Rest.Type>cast()
-			.process(data ->
+			.process((data, user) ->
 			{
 				if( data.asString("id").equals(Constants.LOCAL_DATABASE) )
 					throw new HttpException(400, "Cannot remove default local database");
@@ -1971,6 +1987,7 @@ public class ContributorEndpoints
 						removeLocation("databases", d.valueOf("path").asString());
 					}
 					Registry.of(Database.class).remove(data.asString("id"));
+					Manager.of(Logger.class).audit(Security.class, "Database {} deleted by {}", d.name(), user.name());
 					return Data.map().put("success", true);
 				}
 			})
@@ -2109,6 +2126,7 @@ public class ContributorEndpoints
 				}
 				else
 					s.put(storagePath(data.asString("path")), content);
+				Manager.of(Logger.class).audit(Security.class, "Storage {} file {} written by {}", s.name(), data.asString("path"), user.name());
 
 				return Data.map().put("success", true);
 			})
@@ -2151,6 +2169,7 @@ public class ContributorEndpoints
 				}
 				else
 					s.remove(storagePath(data.asString("path")));
+				Manager.of(Logger.class).audit(Security.class, "Storage {} path {} deleted by {}", s.name(), data.asString("path"), user.name());
 
 				return Data.map().put("success", true);
 			})

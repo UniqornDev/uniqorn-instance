@@ -41,7 +41,11 @@ public class AdminEndpoints
 		/* nothing to do here */
 	}
 	
-	private static void checkCredentials(String password, Data mfa)
+	/**
+	 * Checks the credentials of the superadmin, both factors
+	 * @return the superadmin
+	 */
+	private static User.Type checkCredentials(String password, Data mfa)
 	{
 		Provider.Type provider = Registry.of(Provider.class).get(p -> p.type().equals(StringUtils.toLowerCase(Provider.Local.class)));
 		if( provider == null ) throw new HttpException(500, "Security provider unavailable");
@@ -58,6 +62,7 @@ public class AdminEndpoints
 		// the confirmation records the failure, or the success of both factors
 		if( !Manager.of(Security.class).confirm(u, mfa) )
 			throw new HttpException(400, "Invalid multifactor confirmation");
+		return u;
 	}
 	
 	private static final Endpoint.Rest.Type account = new Endpoint.Rest() { }
@@ -84,7 +89,7 @@ public class AdminEndpoints
 		{
 			String auth = request.content().get("headers").asString("authorization");
 			if( !auth.startsWith("Bearer ") ) throw new HttpException(401, "Unauthorized");
-			checkCredentials(auth.substring(7), data.get("mfa"));
+			User.Type admin = checkCredentials(auth.substring(7), data.get("mfa"));
 			
 			// the users quota counts the managers and the contributors, never the superadmin
 			if( Registry.of(User.class).filter(u -> !u.hasRole(Role.SUPERADMIN) && (u.hasRole(uniqorn.internal.Globals.ROLE_MANAGER)
@@ -109,6 +114,7 @@ public class AdminEndpoints
 			
 			String password = Manager.of(Security.class).randomHash();
 			provider.join(Data.map().put("password", password).put("username", manager.name()), manager);
+			Manager.of(Logger.class).audit(Security.class, "User {} created as manager by {}", manager.name(), admin.name());
 			
 			// do a snapshot now
 			Manager.of(Snapshot.class).create("auto");
@@ -143,9 +149,10 @@ public class AdminEndpoints
 		{
 			String auth = request.content().get("headers").asString("authorization");
 			if( !auth.startsWith("Bearer ") ) throw new HttpException(401, "Unauthorized");
-			checkCredentials(auth.substring(7), data.get("mfa"));
+			User.Type admin = checkCredentials(auth.substring(7), data.get("mfa"));
 
 			Manager.of(Config.class).set(Security.class, "oidcissuer", "https://" + data.asString("dns"));
+			Manager.of(Logger.class).audit(Security.class, "Instance DNS set to {} by {}", data.asString("dns"), admin.name());
 			Manager.of(Snapshot.class).create("auto");
 
 			return Data.map().put("success", true);
@@ -172,7 +179,7 @@ public class AdminEndpoints
 		{
 			String auth = request.content().get("headers").asString("authorization");
 			if( !auth.startsWith("Bearer ") ) throw new HttpException(401, "Unauthorized");
-			checkCredentials(auth.substring(7), data.get("mfa"));
+			User.Type admin = checkCredentials(auth.substring(7), data.get("mfa"));
 			
 			// fails at once when the root storage is not available, before anything is scheduled
 			Storage.Type root = Constants.rootStorage();
@@ -188,6 +195,7 @@ public class AdminEndpoints
 			});
 			
 			// the reboot drops the user data held in memory
+			Manager.of(Logger.class).audit(Security.class, "Instance clear requested by {}", admin.name());
 			Manager.of(Scheduler.class).in((time) -> { Boot.MAIN.interrupt(); }, 100);
 			
 			return Data.map().put("success", true);
