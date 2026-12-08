@@ -111,7 +111,7 @@ public class ManagerEndpoints
 
 					String plan = Manager.of(Config.class).get(Api.class, "plan").asString();
 					if( !value && !Constants.DEDICATED_PLANS.contains(plan) )
-						throw new HttpException(403, "You may not lift code restrictions under current plan");
+						throw new HttpException(400, "You may not lift code restrictions under current plan");
 
 					Manager.of(Config.class).set(Api.class, "safecode", value);
 					Manager.of(Logger.class).severe(Api.class, "Code restrictions {} by {}", value ? "ENABLED (safe)" : "DISABLED (unsafe)", user.name());

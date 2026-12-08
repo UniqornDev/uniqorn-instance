@@ -327,12 +327,12 @@ public class ContributorEndpoints
 
 				// verify current password, throttled like a login so a stolen token cannot brute force it
 				User.Type check = Manager.of(Security.class).authenticate(provider, Data.map().put("username", user.name()).put("password", data.asString("current_password")));
-				if( !check.id().equals(user.id()) ) throw new HttpException(403, "Invalid current password");
+				if( !check.id().equals(user.id()) ) throw new HttpException(400, "Invalid current password");
 				// a session token does not prove its holder has the second factor: the change asks for its proof too
 				if( Multifactor.enrolled(user) )
 				{
 					if( !Manager.of(Security.class).confirm(user, data.get("mfa")) )
-						throw new HttpException(403, "Invalid multifactor confirmation");
+						throw new HttpException(400, "Invalid multifactor confirmation");
 				}
 				else Manager.of(Security.class).recordSuccessfulAuthentication(user.id());
 
@@ -376,7 +376,7 @@ public class ContributorEndpoints
 				// nothing to opt out of when the user is not enrolled with it; the proof of any factor of the user proves the ownership
 				if( !factor.enrolled(user) ) return Data.map().put("success", true);
 				if( !Manager.of(Security.class).confirm(user, data.get("mfa")) )
-					throw new HttpException(403, "Second factor proof mismatch");
+					throw new HttpException(400, "Second factor proof mismatch");
 
 				factor.forget(user);
 				Manager.of(Logger.class).audit(Security.class, "Second factor {} removed by {}", factor.id(), user.name());
@@ -1610,7 +1610,7 @@ public class ContributorEndpoints
 			.process((data, user) ->
 			{
 				if( data.asString("redirect_uri").equals("/panel") )
-					throw new HttpException(403, "The /panel app is built-in and cannot be registered");
+					throw new HttpException(400, "The /panel app is built-in and cannot be registered");
 				
 				// client_id intentionally omitted so the broker generates a fresh one
 				Data result = _App.broker("POST /api/admin/oidc/app", Data.map()
@@ -1639,7 +1639,7 @@ public class ContributorEndpoints
 			.process((data, user) ->
 			{
 				if( Constants.PANEL_CLIENT_ID.equals(data.asString("client_id")) )
-					throw new HttpException(403, "Cannot remove the instance panel application");
+					throw new HttpException(400, "Cannot remove the instance panel application");
 				_App.broker("DELETE /api/admin/oidc/app", Data.map().put("client_id", data.asString("client_id")), user);
 				return Data.map().put("success", true);
 			})
